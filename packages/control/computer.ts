@@ -7,7 +7,8 @@ import { ToolError, type ControlContext, type ControlTool } from './contracts.js
 import { isSecretField, looksLasting } from './guard.js';
 import { pictureFile } from './picture-file.js';
 import type { Input } from '../cloud-computer/protocol.js';
-import type { LiveTarget } from './live.js';
+import type { LiveTarget, LiveVideo } from './live.js';
+import type { VideoFrame } from '../sync/live-wire.js';
 
 const maxActions = 12;
 /** The app asks for the state several times a second and then needs a moment to hide. */
@@ -45,6 +46,7 @@ export class Computer {
   #app = '';
   #pointed = new Set<string>();
   #touched = () => {};
+  #video?: { frame(frame: VideoFrame): void; ended(why: string): void };
 
   #remote?: Promise<RemoteApps>;
 
@@ -79,6 +81,7 @@ export class Computer {
         reject(new ToolError('Control of this computer stopped.'));
       this.#waiting.clear();
       if (this.#child === child) this.#child = undefined;
+      this.#videoEnded('The picture of the screen stopped.');
     };
     child.once('error', gone);
     child.once('exit', gone);
@@ -93,6 +96,15 @@ export class Computer {
       if (!isObject(message)) return;
       if (message.event === 'escape') return this.#escape();
       if (message.event === 'touched') return this.#touched();
+      if (message.event === 'video')
+        return this.#video?.frame({
+          n: Number(message.n),
+          width: Number(message.width),
+          height: Number(message.height),
+          key: message.key === true,
+          data: Buffer.from(text(message.data), 'base64'),
+        });
+      if (message.event === 'video-end') return this.#videoEnded(text(message.error));
       const waiter = this.#waiting.get(Number(message.id));
       this.#waiting.delete(Number(message.id));
       const problem = text(message.error);
@@ -243,6 +255,38 @@ export class Computer {
   async film(width: number): Promise<string> {
     const taken = await this.#call('film', { width });
     return isObject(taken) ? text(taken.image) : '';
+  }
+  #videoEnded(why: string): void {
+    const video = this.#video;
+    this.#video = undefined;
+    video?.ended(why);
+  }
+  /** The same as a video, for the person alone. Nothing when this system cannot make one. */
+  async video(
+    width: number,
+    frame: (frame: VideoFrame) => void,
+    ended: (why: string) => void,
+  ): Promise<LiveVideo | undefined> {
+    const mine = { frame, ended };
+    this.#video = mine;
+    const tell = (op: string, args: JsonObject = {}) => {
+      if (this.#video === mine) void this.#call(op, args).catch(() => {});
+    };
+    try {
+      await this.#call('video_start', { width });
+    } catch (error) {
+      if (this.#video === mine) this.#video = undefined;
+      if (error instanceof Error && error.message === 'video:none') return undefined;
+      throw error;
+    }
+    return {
+      seen: (n) => tell('video_seen', { n }),
+      renew: () => tell('video_renew'),
+      stop: () => {
+        tell('video_stop');
+        if (this.#video === mine) this.#video = undefined;
+      },
+    };
   }
   /** `touched`: the person at the computer did something. */
   async phoneStarts(touched: () => void): Promise<void> {

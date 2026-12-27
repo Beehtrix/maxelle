@@ -35,6 +35,8 @@ block2 = "0.6.2"
 core-foundation = "0.10"
 # Already built for cpal. The meeting capture calls Core Audio with it.
 coreaudio-sys = "0.2"
+# Already built for objc2-app-kit. The video of the screen arrives on a queue of its own.
+dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "objc2"] }
 core-graphics = { version = "0.25", features = ["highsierra"] }
 objc2 = "0.6.4"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSBitmapImageRep", "NSEvent", "NSGraphicsContext", "NSImage", "NSImageRep", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSView", "NSWindow", "NSWorkspace", "libc", "objc2-core-foundation"] }

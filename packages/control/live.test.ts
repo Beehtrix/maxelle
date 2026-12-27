@@ -22,6 +22,7 @@ function setup() {
   const done: Input[] = [];
   const sent: ToPhone[] = [];
   const frames: number[] = [];
+  const filmed: number[] = [];
   const signs: unknown[] = [];
   const ends: LiveEnd[] = [];
   let released = 0;
@@ -32,6 +33,7 @@ function setup() {
       listen: (on, off) => ([message, closed] = [on, off]),
       send: (value) => sent.push(value),
       frame: (frame) => frames.push(frame.n),
+      video: (frame) => filmed.push(frame.n),
       close: () => {},
     },
     surface: {
@@ -218,4 +220,20 @@ test('it ends on stop, lock, removal, a lost line and without use', async (t) =>
     assert.equal(s.done.length, 0);
     assert.equal(s.frames.length, 0);
   }
+});
+
+test('letters typed while the first ones are asked about go with them', async () => {
+  const s = setup();
+  await s.say({ t: 'take' });
+  s.on({ role: 'AXGroup', name: 'Canvas', app: 'Notes' });
+  await s.input({ kind: 'text', text: 'Hel' });
+  const question = s.question()!;
+  assert.ok(question);
+  await s.input({ kind: 'text', text: 'lo' });
+  assert.equal(s.done.length, 0);
+  await s.say({ t: 'answer', id: question.id, yes: true });
+  assert.deepEqual(s.done, [{ kind: 'text', text: 'Hello' }]);
+  await s.input({ kind: 'text', text: '!' });
+  assert.equal(s.done.length, 2);
+  await s.session.stop();
 });

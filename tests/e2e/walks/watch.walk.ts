@@ -43,7 +43,7 @@ walk('a phone sees and uses the screen of the computer once it is allowed there'
       await app.page.screenshot({ path: `${pictures}/desktop-switches.png` });
 
       await page.getByRole('button', { name: 'Try again' }).click();
-      await page.getByRole('img', { name: 'Screen of your computer' }).first().waitFor();
+      await page.getByRole('img', { name: 'Screen of your computer' }).waitFor();
       assert.deepEqual(await faults(page, phoneOnly), []);
       await page.screenshot({ path: `${pictures}/phone-screen.png` });
 
@@ -54,7 +54,17 @@ walk('a phone sees and uses the screen of the computer once it is allowed there'
       // What the phone may do changed, so it asks again.
       await page.getByRole('button', { name: 'Try again' }).click();
       await page.getByRole('button', { name: 'Take over' }).click();
-      const screen = page.getByRole('button', { name: 'Screen of your computer' }).first();
+      const screen = page.getByRole('img', { name: 'Screen of your computer' });
+      // The square of the video, drawn by the decoder of the browser.
+      const bright = () =>
+        page
+          .frameLocator('iframe[title="Video"]')
+          .locator('canvas')
+          .evaluate((canvas: HTMLCanvasElement) => {
+            const [red] = canvas.getContext('2d')!.getImageData(80, 150, 1, 1).data;
+            return canvas.width === 640 && red! > 180;
+          });
+      await waitFor(bright, 'The video was not drawn.');
       await screen.click();
       await page.getByText('Click "Send" in Mail?').waitFor();
       assert.deepEqual(await faults(page, phoneOnly), []);

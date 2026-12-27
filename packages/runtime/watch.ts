@@ -38,6 +38,8 @@ export interface WatchOptions {
   send(parcel: LiveParcel): void;
   shots: Record<LiveScope, Shot>;
   hands: Record<LiveScope, Hands>;
+  /** The whole screen as a video. */
+  video?: LiveSurface['video'];
   /** Agents keep still while a phone is in control. */
   hold(on: boolean): void;
   /** Between two pictures. */
@@ -105,8 +107,9 @@ export function createWatch({
   send,
   shots,
   hands,
+  video,
   hold,
-  every = 900,
+  every = 400,
   now = Date.now,
 }: WatchOptions) {
   let source: WatchSource | undefined;
@@ -167,12 +170,22 @@ export function createWatch({
         listen: (message, closed) => ([listener, left] = [message, closed]),
         send: (message) => void post(() => wire.say(message)),
         frame: (frame) => void post(() => wire.show(frame)),
+        video: (frame) =>
+          void (queue = queue
+            .then(() =>
+              wire.film(frame, (sealed) => send({ to: from, from: computer, id, ...sealed })),
+            )
+            .catch(() => {})),
         close() {
           clearInterval(silence);
           void post(() => wire.say({ t: 'bye' }));
         },
       },
-      surface: { ...hands[scope], film: filmed(shots[scope], every) },
+      surface: {
+        ...hands[scope],
+        film: filmed(shots[scope], every),
+        ...(scope === 'screen' && video ? { video } : {}),
+      },
       sign(state) {
         mine.phone.controlling = !!state?.controlling;
         hold(mine.phone.controlling);

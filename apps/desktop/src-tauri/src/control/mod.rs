@@ -9,6 +9,10 @@ use std::time::Duration;
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as system;
+#[cfg(target_os = "macos")]
+mod no_wait;
+#[cfg(target_os = "macos")]
+mod video;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -86,6 +90,32 @@ pub fn is_closed(app: &str) -> bool {
     })
 }
 
+/// One line for the runtime. Pictures come from other threads, so each line is written whole.
+#[cfg(any(target_os = "macos", windows))]
+fn say(value: Value) {
+    let line = format!("{value}\n");
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(line.as_bytes());
+    let _ = out.flush();
+}
+
+#[cfg(target_os = "macos")]
+fn base64(bytes: &[u8]) -> String {
+    const SET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
+        for index in 0..4 {
+            out.push(if index <= chunk.len() {
+                SET[(n >> (18 - 6 * index) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
 pub fn is_helper() -> bool {
     std::env::args().nth(1).as_deref() == Some(ARGUMENT)
 }
@@ -108,11 +138,6 @@ pub fn serve() {
         let _ = sender.send(None);
     });
     let mut host = system::Host::new();
-    let say = |value: Value| {
-        let mut out = std::io::stdout().lock();
-        let _ = writeln!(out, "{value}");
-        let _ = out.flush();
-    };
     loop {
         match requests.recv_timeout(Duration::from_millis(40)) {
             Ok(Some(request)) => {
@@ -128,6 +153,9 @@ pub fn serve() {
         }
         if host.escaped() {
             say(json!({ "event": "escape" }));
+        }
+        if let Some(why) = host.film_ended() {
+            say(json!({ "event": "video-end", "error": why }));
         }
         if host.touched() {
             say(json!({ "event": "touched" }));

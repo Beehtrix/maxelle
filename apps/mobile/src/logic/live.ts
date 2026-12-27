@@ -55,12 +55,17 @@ interface Options {
   wait?: (ms: number) => Promise<void>;
 }
 
-export const encoded = ({ jpeg, width, height }: Frame) => {
+export function base64(data: Uint8Array): string {
   let bytes = '';
-  for (let at = 0; at < jpeg.length; at += 8192)
-    bytes += String.fromCharCode(...jpeg.subarray(at, at + 8192));
-  return { uri: 'data:image/jpeg;base64,' + btoa(bytes), width, height };
-};
+  for (let at = 0; at < data.length; at += 8192)
+    bytes += String.fromCharCode(...data.subarray(at, at + 8192));
+  return btoa(bytes);
+}
+export const encoded = ({ jpeg, width, height }: Frame) => ({
+  uri: 'data:image/jpeg;base64,' + base64(jpeg),
+  width,
+  height,
+});
 const key = (name: 'Enter' | 'Backspace', down: boolean): Input => ({
   kind: 'key',
   down,
@@ -84,6 +89,18 @@ export function createHands(send: (...inputs: Input[]) => void, now: () => numbe
       last = { x, y, at: now(), count: again ? 2 : button === 'left' ? 1 : 0 };
       const spot = { x, y, button, count: again ? 2 : 1 };
       send({ kind: 'down', ...spot }, { kind: 'up', ...spot });
+    },
+    /** Takes what is at the first spot and lets go of it at the second. */
+    drag(from: readonly [x: number, y: number], to: readonly [x: number, y: number]) {
+      const held = { button: 'left', count: 1 } as const;
+      send(
+        { kind: 'down', x: from[0], y: from[1], ...held },
+        { kind: 'up', x: to[0], y: to[1], ...held },
+      );
+    },
+    wheel(x: number, y: number, dx: number, dy: number) {
+      last = { ...last, x, y, count: 0 };
+      send({ kind: 'wheel', x, y, dx: Math.round(dx), dy: Math.round(dy) });
     },
     /** Where the last tap was, which is usually the part being read. */
     scroll: (direction: 1 | -1) =>

@@ -5,14 +5,18 @@ import {
   liveSilentMs,
   openWire,
   type LiveParcel,
+  type VideoFrame,
 } from '../../../../packages/sync/live-wire.js';
 import type { Input } from '../../../../packages/cloud-computer/protocol.js';
-import { createHands, encoded, liveIdleMs } from './live.js';
+import { base64, createHands, encoded, liveIdleMs } from './live.js';
+import type { ToVideo } from './video-page.js';
 
 export interface WatchState {
   phase: 'closed' | 'opening' | 'on';
   scope: LiveScope;
   picture?: { uri: string; width: number; height: number } | undefined;
+  /** Set while a video shows instead of single pictures. */
+  video?: { width: number; height: number } | undefined;
   note: string;
   /** The computer lets this phone use what it sees. */
   may: boolean;
@@ -58,12 +62,36 @@ export function createWatchView({ pair, device, send, hear, nonce, now = Date.no
   let session = 0;
   let touched = 0;
   let post: ((message: object) => void) | undefined;
+  /** Draws the video. Without it the computer sends single pictures. */
+  let screen: ((message: ToVideo) => void) | undefined;
+  /** Of the video: the last one passed on, and whether a whole one is on its way. */
+  let shown = 0;
+  let renewing = 0;
+  let wide = 0;
+  const watch = () => {
+    shown = 0;
+    post?.({ t: 'watch', width: wide, ...(screen ? { video: true } : {}) });
+  };
+
+  function renew(): void {
+    if (now() - renewing < 800) return;
+    renewing = now();
+    post?.({ t: 'renew' });
+  }
+  function play({ n, key, width, height, data }: VideoFrame): void {
+    if (!key && n !== shown + 1) return renew();
+    shown = n;
+    screen?.({ n, key, data: base64(data) });
+    if (state.video?.width !== width || state.video.height !== height || state.note)
+      set({ video: { width, height }, picture: undefined, note: '' });
+  }
 
   function close(note = ''): void {
     session++;
     end?.();
     end = post = undefined;
-    set({ phase: 'closed', picture: undefined, note, ...still });
+    screen?.({ clear: true });
+    set({ phase: 'closed', picture: undefined, video: undefined, note, ...still });
   }
 
   async function open(computer: string, scope: LiveScope, width: number): Promise<void> {
@@ -99,8 +127,9 @@ export function createWatchView({ pair, device, send, hear, nonce, now = Date.no
           heard = now();
           if ('frame' in said) {
             say({ t: 'ack', n: said.frame.n });
-            return set({ picture: encoded(said.frame), note: '' });
+            return set({ picture: encoded(said.frame), video: undefined, note: '' });
           }
+          if ('video' in said) return play(said.video);
           const { t, text } = said.message;
           if (t === 'control') {
             const mine = said.message.mine === true;
@@ -110,8 +139,9 @@ export function createWatchView({ pair, device, send, hear, nonce, now = Date.no
           else if (t === 'told') set({ ask: undefined, told: String(text) });
           else if (t === 'ready') {
             set({ phase: 'on', may: said.message.control === true });
-            say({ t: 'watch', width });
-          } else if (t === 'note') set({ picture: undefined, note: String(text) });
+            watch();
+          } else if (t === 'note')
+            set({ picture: undefined, video: undefined, note: String(text) });
           else if (t === 'bye') close('Your computer ended the view.');
         });
       });
@@ -129,6 +159,7 @@ export function createWatchView({ pair, device, send, hear, nonce, now = Date.no
         say({ t: 'bye' });
       };
       post = say;
+      wide = width;
       touched = now();
       if (!send({ to: computer, from, id, hello }))
         close('Maxelle is not connected right now. Try again in a moment.');
@@ -171,6 +202,17 @@ export function createWatchView({ pair, device, send, hear, nonce, now = Date.no
     },
     open,
     close,
+    /** Where the video is drawn, once that can. */
+    show(next: ((message: ToVideo) => void) | undefined): void {
+      const changed = !screen !== !next;
+      screen = next;
+      if (changed && state.phase === 'on') watch();
+    },
+    drawn(n: number): void {
+      // Every second one is enough to keep the video coming, and half the messages.
+      if (n % 2 === 0 || n === shown) post?.({ t: 'ack', n });
+    },
+    lost: renew,
     touched() {
       // The computer counts too, and does not have to hear of every touch.
       if (now() - touched > 20_000) post?.({ t: 'here' });

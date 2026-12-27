@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import type { Hands } from '../logic/live';
+import { createTyping } from '../logic/typing';
 import { Button, Card, Field } from './controls';
 import { T } from './text';
 
@@ -9,12 +10,26 @@ export function RemoteHands({
   ask,
   mine,
   hands,
+  spot = 0,
 }: {
   ask?: { text: string } | undefined;
   mine: boolean;
   hands: Hands & { answer(yes: boolean): void };
+  /** Changes when something else on the computer was touched, so typing starts anew there. */
+  spot?: number;
 }) {
   const [text, setText] = useState('');
+  const [typing] = useState(() => createTyping(hands));
+  const asking = !!ask;
+  useEffect(() => {
+    typing.forget();
+    setText('');
+  }, [typing, spot, mine]);
+  useEffect(() => typing.hold(asking), [typing, asking]);
+  const enter = () => {
+    typing.enter();
+    setText('');
+  };
   const row = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const;
   return (
     <>
@@ -23,7 +38,15 @@ export function RemoteHands({
           <T accessibilityRole="alert">{ask.text}</T>
           <View style={row}>
             <Button label="Go on" onPress={() => hands.answer(true)} />
-            <Button label="Cancel" kind="secondary" onPress={() => hands.answer(false)} />
+            <Button
+              label="Cancel"
+              kind="secondary"
+              onPress={() => {
+                typing.forget();
+                setText('');
+                hands.answer(false);
+              }}
+            />
           </View>
         </Card>
       ) : null}
@@ -32,19 +55,18 @@ export function RemoteHands({
           <Field
             label="Type on the computer"
             value={text}
-            onChangeText={setText}
+            onChangeText={(next) => {
+              setText(next);
+              typing.write(next);
+            }}
+            onSubmitEditing={enter}
+            submitBehavior="submit"
+            returnKeyType="send"
             autoCapitalize="none"
             autoCorrect={false}
           />
           <View style={row}>
-            <Button
-              label="Send text"
-              onPress={() => {
-                hands.type(text);
-                setText('');
-              }}
-            />
-            <Button label="Enter" kind="secondary" onPress={() => hands.press('Enter')} />
+            <Button label="Enter" kind="secondary" onPress={enter} />
             <Button label="Delete" kind="secondary" onPress={() => hands.press('Backspace')} />
             <Button label="Scroll up" kind="secondary" onPress={() => hands.scroll(-1)} />
             <Button label="Scroll down" kind="secondary" onPress={() => hands.scroll(1)} />

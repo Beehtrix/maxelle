@@ -22,6 +22,16 @@ export type Side = 'phone' | 'computer';
 
 /** The service drops anything over 256 kB. Sealing makes a picture a third larger. */
 export const largestPicture = 170_000;
+
+/** One picture of a video, H.264 with its own headers. */
+export interface VideoFrame {
+  n: number;
+  width: number;
+  height: number;
+  /** It stands on its own. The others need every one before them. */
+  key: boolean;
+  data: Uint8Array;
+}
 /** A side that heard nothing for this long is alone. */
 export const liveSilentMs = 45_000;
 export const liveBeatMs = 15_000;
@@ -45,8 +55,22 @@ export function decodeParcel(value: unknown): LiveParcel | undefined {
   return parcel as LiveParcel;
 }
 
-const picture = 1;
 const words = 0;
+const picture = 1;
+const video = 2;
+const videoHeader = 11;
+
+function packVideo(frame: VideoFrame, part: number, parts: number): Uint8Array {
+  const data = frame.data.subarray(part * largestPicture, (part + 1) * largestPicture);
+  const bytes = new Uint8Array(videoHeader + data.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, frame.n);
+  view.setUint16(4, frame.width);
+  view.setUint16(6, frame.height);
+  bytes.set([frame.key ? 1 : 0, part, parts], 8);
+  bytes.set(data, videoHeader);
+  return bytes;
+}
 
 /** `key` is 64 hex digits. */
 export async function openWire(key: string, id: string, side: Side) {
@@ -59,6 +83,26 @@ export async function openWire(key: string, id: string, side: Side) {
   const mark = (from: Side, count: number) => text.encode(['maxelle/live', id, from, count].join());
   let sent = 0;
   let heard = 0;
+  /** What came of a picture that takes more than one parcel. */
+  let pieces: { n: number; data: Uint8Array[] } | undefined;
+
+  function unpackVideo(bytes: Uint8Array): VideoFrame | undefined {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const [key, part, parts] = bytes.subarray(8, videoHeader);
+    const n = view.getUint32(0);
+    if (part === 0) pieces = { n, data: [] };
+    if (pieces?.n !== n || pieces.data.length !== part) return undefined;
+    pieces.data.push(bytes.subarray(videoHeader));
+    if (part !== parts! - 1) return undefined;
+    const data = new Uint8Array(pieces.data.reduce((size, { length }) => size + length, 0));
+    let at = 0;
+    for (const piece of pieces.data) {
+      data.set(piece, at);
+      at += piece.length;
+    }
+    pieces = undefined;
+    return { n, width: view.getUint16(4), height: view.getUint16(6), key: key === 1, data };
+  }
 
   async function seal(kind: number, content: Uint8Array): Promise<{ c: number; sealed: string }> {
     const c = ++sent;
@@ -82,10 +126,18 @@ export async function openWire(key: string, id: string, side: Side) {
   return {
     say: (message: object) => seal(words, text.encode(JSON.stringify(message))),
     show: (frame: Frame) => seal(picture, packFrame(frame)),
+    /** One parcel after another, because the other side drops what comes out of order. */
+    async film(frame: VideoFrame, send: (sealed: { c: number; sealed: string }) => void) {
+      const parts = Math.ceil(frame.data.length / largestPicture) || 1;
+      for (let part = 0; part < parts; part++)
+        send(await seal(video, packVideo(frame, part, parts)));
+    },
     /** Nothing for a parcel that is old, repeated or not from the other side. */
     async open(
       parcel: LiveParcel,
-    ): Promise<{ message: Record<string, unknown> } | { frame: Frame } | undefined> {
+    ): Promise<
+      { message: Record<string, unknown> } | { frame: Frame } | { video: VideoFrame } | undefined
+    > {
       const { c, sealed } = parcel;
       if (parcel.id !== id || c === undefined || sealed === undefined || c <= heard)
         return undefined;
@@ -100,6 +152,10 @@ export async function openWire(key: string, id: string, side: Side) {
         heard = c;
         const kind = new Uint8Array(plain)[0];
         if (kind === picture) return { frame: readFrame(plain.slice(1)) };
+        if (kind === video) {
+          const whole = unpackVideo(new Uint8Array(plain).subarray(1));
+          return whole && { video: whole };
+        }
         const message: unknown = JSON.parse(new TextDecoder().decode(plain.slice(1)));
         return typeof message === 'object' && message
           ? { message: message as Record<string, unknown> }

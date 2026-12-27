@@ -1,4 +1,5 @@
 import type { ControlMessage, Frame, Input, ViewerMessage } from '../cloud-computer/protocol.js';
+import type { VideoFrame } from '../sync/live-wire.js';
 import { looksLasting } from './guard.js';
 
 /** What a tap or a key would act on. */
@@ -18,6 +19,12 @@ export interface LiveSurface {
     frame: (picture: Omit<Frame, 'n'>) => boolean,
     say: (text: string) => void,
   ): () => void;
+  /** The same as a video, or nothing when this computer cannot make one. */
+  video?(
+    width: number,
+    frame: (picture: VideoFrame) => void,
+    ended: (why: string) => void,
+  ): Promise<LiveVideo | undefined>;
   /** Before the phone takes over. Fails with the reason why it cannot. */
   begin?(touched: () => void): Promise<void>;
   at(x: number, y: number): Promise<LiveTarget | undefined>;
@@ -27,9 +34,19 @@ export interface LiveSurface {
   release(): Promise<void>;
 }
 
+export interface LiveVideo {
+  /** The phone drew everything up to this one, so there is room for more. */
+  seen(n: number): void;
+  /** Sends a picture that stands on its own next. */
+  renew(): void;
+  stop(): void;
+}
+
 export type FromPhone =
   | ViewerMessage
   | { t: 'answer'; id: number; yes: boolean }
+  /** Of the video, a part was lost. */
+  | { t: 'renew' }
   /** The person touched the picture. */
   | { t: 'here' };
 export type ToPhone =
@@ -44,6 +61,7 @@ export interface LiveLink {
   listen(message: (message: FromPhone) => void, closed: () => void): void;
   send(message: ToPhone): void;
   frame(frame: Frame): void;
+  video(frame: VideoFrame): void;
   close(): void;
 }
 
@@ -55,6 +73,10 @@ export const localFirstMs = 3000;
 const inFlight = 3;
 /** A picture nobody confirmed by then was lost on the way. */
 const lostMs = 8000;
+/** A video nobody confirmed for this long starts from a whole picture again. */
+const stuckMs = 2500;
+/** Before a video that ended is tried again. */
+const againMs = 3000;
 
 const textual = /text|combo|search|editable|stepper|password/i;
 const atWork = 'Somebody is using the computer now. Take over again in a moment.';
@@ -127,12 +149,13 @@ export function createLiveSession({
   let holds = false;
   let cut: (() => void) | undefined;
   let count = 0;
+  let video: { live?: LiveVideo; sent: number; seen: number; at: number } | undefined;
   let asked = 0;
   let touched = now();
   let local = -Infinity;
   /** A button that was let through and is still held down, and where it went down. */
   let pressed: Extract<Input, { x: number; y: number }> | undefined;
-  let pending: { id: number; run: () => Promise<void> } | undefined;
+  let pending: { id: number; run: () => Promise<void>; words?: { text: string } } | undefined;
   const flying = new Map<number, number>();
   /** Clicking by position is asked once. */
   const known = new Set<string>();
@@ -168,8 +191,70 @@ export function createLiveSession({
     if (now() - touched >= liveIdleMs) void end('idle');
   }, 10_000);
 
-  function ask(text: string, run: () => Promise<void>): void {
-    pending = { id: ++asked, run };
+  const pictures = (width: number) =>
+    surface.film(
+      width,
+      (picture) => {
+        for (const [n, at] of flying) if (now() - at > lostMs) flying.delete(n);
+        if (over || flying.size >= inFlight) return false;
+        flying.set(++count, now());
+        link.frame({ ...picture, n: count });
+        return true;
+      },
+      (text) => over || link.send({ t: 'note', text }),
+    );
+
+  /** Pictures take its place when this computer cannot make a video. */
+  function film(width: number): () => void {
+    const mine: NonNullable<typeof video> = { sent: 0, seen: 0, at: now() };
+    video = mine;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    let instead: (() => void) | undefined;
+    const done = () => over || video !== mine;
+    const again = (why: string) => {
+      if (done()) return;
+      mine.live = undefined;
+      link.send({ t: 'note', text: why });
+      later = setTimeout(start, againMs);
+    };
+    const start = () => {
+      Object.assign(mine, { sent: 0, seen: 0, at: now() });
+      surface.video!(
+        width,
+        (frame) => {
+          if (done()) return;
+          mine.sent = frame.n;
+          link.video(frame);
+        },
+        again,
+      ).then(
+        (live) => {
+          if (done()) return live?.stop();
+          if (!live) return void (instead = pictures(width));
+          mine.live = live;
+          // The phone may have been faster than this answer.
+          live.seen(mine.seen);
+        },
+        (error: unknown) => again(error instanceof Error ? error.message : String(error)),
+      );
+    };
+    start();
+    const watching = setInterval(() => {
+      if (!mine.live || mine.sent <= mine.seen || now() - mine.at < stuckMs) return;
+      mine.at = now();
+      mine.live.renew();
+    }, 500);
+    return () => {
+      video = undefined;
+      clearTimeout(later);
+      clearInterval(watching);
+      instead?.();
+      mine.live?.stop();
+    };
+  }
+
+  function ask(text: string, input: Input, run: () => Promise<void>): void {
+    pending = { id: ++asked, run, ...(input.kind === 'text' ? { words: input } : {}) };
     link.send({ t: 'ask', id: asked, text });
   }
 
@@ -179,12 +264,17 @@ export function createLiveSession({
   const free = () => holds && !over && !pending && now() - local >= localFirstMs;
 
   async function enter(given: Input): Promise<void> {
-    if (!free()) return;
     // A line break would press Enter past the question it needs.
     const input: Input =
       given.kind === 'text'
         ? { kind: 'text', text: given.text.replace(/[\u0000-\u001f\u007f]+/g, ' ') }
         : given;
+    // Letters come as they are typed, so the next ones may be on their way when the first are asked about.
+    if (holds && !over && pending?.words && input.kind === 'text') {
+      pending.words.text += input.text;
+      return;
+    }
+    if (!free()) return;
     if (input.kind === 'move' || input.kind === 'wheel') return surface.input(input);
     if (input.kind === 'up') {
       if (!pressed) return;
@@ -202,7 +292,7 @@ export function createLiveSession({
       if (input.kind === 'down') pressed = input;
       return surface.input(input);
     }
-    ask(question, async () => {
+    ask(question, input, async () => {
       // What was asked about has to be what is still there.
       const still =
         input.kind === 'down' ? await surface.at(input.x, input.y) : await surface.focused();
@@ -235,24 +325,20 @@ export function createLiveSession({
   link.listen(
     (message) => {
       if (over) return;
-      if (message.t !== 'ack') touched = now();
+      if (message.t !== 'ack' && message.t !== 'renew') touched = now();
       if (message.t === 'ack') {
         // One confirmation covers what was sent before it, in case an earlier one got lost.
         for (const n of flying.keys()) if (n <= message.n) flying.delete(n);
+        if (video) {
+          Object.assign(video, { seen: Math.max(video.seen, message.n), at: now() });
+          video.live?.seen(message.n);
+        }
+      } else if (message.t === 'renew') {
+        video?.live?.renew();
       } else if (message.t === 'watch') {
         cut?.();
         flying.clear();
-        cut = surface.film(
-          message.width,
-          (picture) => {
-            for (const [n, at] of flying) if (now() - at > lostMs) flying.delete(n);
-            if (over || flying.size >= inFlight) return false;
-            flying.set(++count, now());
-            link.frame({ ...picture, n: count });
-            return true;
-          },
-          (text) => over || link.send({ t: 'note', text }),
-        );
+        cut = (message.video && surface.video ? film : pictures)(message.width);
         tell();
       } else if (message.t === 'unwatch') {
         cut?.();

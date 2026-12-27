@@ -229,6 +229,9 @@ impl Host {
         }
     }
     pub fn tick(&mut self) {}
+    pub fn film_ended(&mut self) -> Option<&'static str> {
+        None
+    }
     /// True once when the person presses Escape anywhere.
     pub fn escaped(&mut self) -> bool {
         let down =
@@ -286,6 +289,7 @@ impl Host {
             "scroll" => self.scroll(reference, request["screens"].as_f64().unwrap_or(1.0)),
             "resume" => self.resume(),
             "screenshot" => self.screenshot(),
+            "video_start" => Err("video:none".into()),
             "film" => picture(
                 request["width"]
                     .as_f64()

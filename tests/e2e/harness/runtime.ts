@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { screenVideo } from './screen-video.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,13 @@ const image = require('node:fs').readFileSync(${JSON.stringify(
 )}, 'base64');
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, op } = JSON.parse(line);
+  if (op === 'video_start')
+    ${JSON.stringify(screenVideo)}.forEach((part, at) =>
+      setTimeout(
+        () => console.log(JSON.stringify({ event: 'video', n: at + 1, width: 640, height: 400, ...part })),
+        50 * at,
+      ),
+    );
   const ok = { film: { image }, phone_at: { role: 'button', name: 'Send', app: 'Mail' } }[op] ?? null;
   console.log(JSON.stringify({ id, ok }));
 });

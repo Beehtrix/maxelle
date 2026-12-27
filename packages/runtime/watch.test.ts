@@ -3,9 +3,9 @@ import test from 'node:test';
 import { liveViewKey, type ApprovalKey, type LiveScope } from '../core/index.js';
 import { createWatchView } from '../../apps/mobile/src/logic/watch.js';
 import type { Hands } from '../control/hands.js';
-import type { LiveTarget } from '../control/live.js';
+import type { LiveSurface, LiveTarget } from '../control/live.js';
 import type { Input } from '../cloud-computer/protocol.js';
-import type { LiveParcel } from '../sync/live-wire.js';
+import type { LiveParcel, VideoFrame } from '../sync/live-wire.js';
 import { createWatch, jpegSize } from './watch.js';
 
 /** The start of a JPEG of this size, and something that tells two pictures apart. */
@@ -22,7 +22,11 @@ const until = async (check: () => boolean, what: string) => {
 };
 const key: ApprovalKey = { computer: { id: 'mac', name: 'Studio' }, secret: 'ab'.repeat(32) };
 
-function setup(allowed: LiveScope[] = ['window', 'screen'], control = false) {
+function setup(
+  allowed: LiveScope[] = ['window', 'screen'],
+  control = false,
+  video?: LiveSurface['video'],
+) {
   const passed: LiveParcel[] = [];
   const ears = new Set<(parcel: unknown) => void>();
   let connected = true;
@@ -53,6 +57,7 @@ function setup(allowed: LiveScope[] = ['window', 'screen'], control = false) {
     },
     hold: (on) => void held.push(on),
     hands: { window: hands, screen: hands },
+    ...(video ? { video } : {}),
     shots: {
       window: async () => {
         throw new Error('No page is open.');
@@ -253,4 +258,74 @@ test('a phone that may only look cannot take over, whatever it sends', async (t)
 test('the size is read from the header of a picture', () => {
   assert.deepEqual(jpegSize(jpeg(1440, 900, '')), { width: 1440, height: 900 });
   assert.equal(jpegSize(Buffer.from('not a picture at all')), undefined);
+});
+
+function filming() {
+  const seen: number[] = [];
+  let renewed = 0;
+  let stopped = 0;
+  let give!: (frame: VideoFrame) => void;
+  const video: LiveSurface['video'] = async (_width, frame) => {
+    give = frame;
+    return {
+      seen: (n) => void seen.push(n),
+      renew: () => void renewed++,
+      stop: () => void stopped++,
+    };
+  };
+  const frame = (n: number, key = false, size = 40) =>
+    give({ n, key, width: 1280, height: 800, data: new Uint8Array(size).fill(n) });
+  return { video, seen, frame, renewed: () => renewed, stopped: () => stopped };
+}
+
+test('a phone that shows video gets it, in pieces when it has to, and says what it lost', async (t) => {
+  const film = filming();
+  const s = setup(['screen'], false, film.video);
+  t.after(() => s.view.close());
+  const drawn: { n: number; key: boolean; data: string }[] = [];
+  s.view.show((message) => {
+    if ('clear' in message) return;
+    drawn.push(message);
+    s.view.drawn(message.n);
+  });
+  await s.view.open('mac', 'screen', 1280);
+  await until(() => s.view.state.phase === 'on', 'It did not open.');
+  await new Promise((next) => setTimeout(next, 20));
+  film.frame(1, true, 400_000);
+  film.frame(2);
+  await until(() => drawn.length === 2, 'The video did not come.');
+  assert.equal(Buffer.from(drawn[0]!.data, 'base64').length, 400_000);
+  assert.deepEqual([drawn[0]!.key, drawn[1]!.key], [true, false]);
+  assert.deepEqual(s.view.state.video, { width: 1280, height: 800 });
+  assert.ok(Math.max(...s.passed.map((parcel) => JSON.stringify(parcel).length)) < 256_000);
+  await until(() => film.seen.includes(2), 'The computer does not know what was seen.');
+  // One is missing, so the next cannot be drawn and a whole one is asked for.
+  film.frame(4);
+  await until(() => film.renewed() === 1, 'A new start was not asked for.');
+  assert.equal(drawn.length, 2);
+  film.frame(5, true);
+  await until(() => drawn.length === 3, 'The video did not go on.');
+  assert.equal(s.asked.length, 0);
+  s.view.close();
+  await until(() => film.stopped() === 1, 'The computer still films.');
+});
+
+test('pictures take the place of a video that either side cannot do', async (t) => {
+  const none = setup(['screen'], false, async () => undefined);
+  t.after(() => none.view.close());
+  none.view.show(() => {});
+  await none.view.open('mac', 'screen', 1000);
+  await until(() => !!none.view.state.picture, 'No picture came from a computer without video.');
+
+  const film = filming();
+  const old = setup(['screen'], false, film.video);
+  t.after(() => old.view.close());
+  await old.view.open('mac', 'screen', 1000);
+  await until(() => !!old.view.state.picture, 'No picture came to a phone without video.');
+  // The decoder may be ready only later.
+  old.view.show(() => {});
+  await new Promise((next) => setTimeout(next, 40));
+  film.frame(1, true);
+  await until(() => !!old.view.state.video, 'It did not change to video.');
+  assert.equal(old.view.state.picture, undefined);
 });

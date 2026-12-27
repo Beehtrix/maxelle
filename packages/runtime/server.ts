@@ -212,6 +212,7 @@ const watch = createWatch({
     window: (width) => browser.screenshot(width),
     screen: (width) => seenComputer.film(width),
   },
+  video: (width, frame, ended) => seenComputer.video(width, frame, ended),
   hands: { window: browserHands(browser), screen: screenHands(seenComputer) },
   hold: turns.hold,
 });

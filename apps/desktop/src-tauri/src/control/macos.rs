@@ -1,4 +1,5 @@
-use super::{at_computer, is_closed, is_maxelle, MOVED, OWN_INPUT, PHONE_KEYS};
+use super::video::Video;
+use super::{at_computer, base64, is_closed, is_maxelle, say, MOVED, OWN_INPUT, PHONE_KEYS};
 use core_foundation::array::{CFArray, CFArrayRef};
 use core_foundation::base::{CFType, CFTypeID, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
@@ -102,6 +103,8 @@ pub struct Host {
     escape_down: bool,
     quiet_until: Instant,
     phone: Option<Phone>,
+    video: Option<Video>,
+    looked: Instant,
 }
 /// While a phone of the person is in control.
 struct Phone {
@@ -264,11 +267,27 @@ impl Host {
             escape_down: false,
             quiet_until: Instant::now(),
             phone: None,
+            video: None,
+            looked: Instant::now(),
         }
     }
     pub fn tick(&mut self) {
         pump(1);
     }
+    /// Why the video of the screen ended by itself, once.
+    pub fn film_ended(&mut self) -> Option<&'static str> {
+        let video = self.video.as_ref()?;
+        let mut why = (!video.tick()).then_some("The picture of the screen stopped.");
+        if why.is_none() && self.looked.elapsed() > Duration::from_secs(1) {
+            self.looked = Instant::now();
+            why = locked().then_some("This computer is locked.");
+        }
+        if why.is_some() {
+            self.video = None;
+        }
+        why
+    }
+
     /// True once when the person presses Escape anywhere.
     pub fn escaped(&mut self) -> bool {
         let down = unsafe { CGEventSourceKeyState(1, ESCAPE) } && Instant::now() > self.quiet_until;
@@ -308,6 +327,35 @@ impl Host {
     pub fn handle(&mut self, request: &Value) -> Result<Value, String> {
         if request["op"] == "film" {
             return self.film(request["width"].as_f64().unwrap_or(960.0));
+        }
+        match request["op"].as_str() {
+            Some("video_start") => {
+                self.video = None;
+                self.may_film()?;
+                if !Video::available() {
+                    return Err("video:none".into());
+                }
+                let width = request["width"].as_f64().unwrap_or(1280.0);
+                self.video = Some(Video::start(width, say)?);
+                return Ok(Value::Null);
+            }
+            Some("video_seen") => {
+                if let Some(video) = &self.video {
+                    video.seen(request["n"].as_u64().unwrap_or(0));
+                }
+                return Ok(Value::Null);
+            }
+            Some("video_renew") => {
+                if let Some(video) = &self.video {
+                    video.renew();
+                }
+                return Ok(Value::Null);
+            }
+            Some("video_stop") => {
+                self.video = None;
+                return Ok(Value::Null);
+            }
+            _ => {}
         }
         if !unsafe { AXIsProcessTrusted() } {
             return Err("permission:accessibility".into());
@@ -850,14 +898,19 @@ impl Host {
         Ok(json!({ "image": image }))
     }
 
-    /// For the person's own phone, which they let see the whole screen. No model gets it.
-    fn film(&self, width: f64) -> Result<Value, String> {
+    fn may_film(&self) -> Result<(), String> {
         if !unsafe { CGPreflightScreenCaptureAccess() } {
             return Err("permission:film".into());
         }
         if locked() {
             return Err("This computer is locked.".into());
         }
+        Ok(())
+    }
+
+    /// For the person's own phone, which they let see the whole screen. No model gets it.
+    fn film(&self, width: f64) -> Result<Value, String> {
+        self.may_film()?;
         Ok(json!({ "image": picture(width.clamp(320.0, 1600.0), 45, true)? }))
     }
 }
@@ -1095,10 +1148,11 @@ impl Host {
                 )
                 .map_err(|_| "Cannot scroll.")?
                 .post(CGEventTapLocation::HID);
-                let turn = |name: &str| {
-                    -(input[name].as_f64().unwrap_or(0.0).clamp(-2000.0, 2000.0) / 8.0) as i32
-                };
-                for _ in 0..8 {
+                let far = |name: &str| input[name].as_f64().unwrap_or(0.0).clamp(-2000.0, 2000.0);
+                // A finger sends many short ones, and those must not queue up behind each other.
+                let steps = (far("dx").hypot(far("dy")) / 50.0).ceil().clamp(1.0, 8.0);
+                let turn = |name: &str| -(far(name) / steps).round() as i32;
+                for _ in 0..steps as i32 {
                     CGEvent::new_scroll_event(
                         source()?,
                         ScrollEventUnit::PIXEL,
@@ -1224,22 +1278,6 @@ fn inner_text(items: &[CFType], depth: usize) -> String {
     }
     words.retain(|word| !word.is_empty());
     words.join(" ")
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const SET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
-        for index in 0..4 {
-            out.push(if index <= chunk.len() {
-                SET[(n >> (18 - 6 * index) & 63) as usize] as char
-            } else {
-                '='
-            });
-        }
-    }
-    out
 }
 
 fn key_code(name: &str) -> Option<u16> {

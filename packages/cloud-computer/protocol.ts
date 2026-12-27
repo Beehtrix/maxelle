@@ -35,7 +35,8 @@ export type Input =
   | { kind: 'text'; text: string };
 
 export type ViewerMessage =
-  | { t: 'watch'; width: number }
+  /** `video`: it can show that, not only pictures. */
+  | { t: 'watch'; width: number; video?: boolean }
   | { t: 'unwatch' }
   | { t: 'ack'; n: number }
   /** `first`: sent from the computer of the person, which goes before any other viewer. */
