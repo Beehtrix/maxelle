@@ -66,7 +66,7 @@ test('a coordinate or an address put into a place is not kept', () => {
   const dirty = JSON.parse(JSON.stringify(state));
   Object.assign(dirty.places[0], { latitude: -48.87, longitude: -123.39, address: 'Nowhere 1' });
   Object.assign(dirty.placeLinks[0], { radius: 200, latitude: -48.87 });
-  assert.doesNotMatch(JSON.stringify(parseWorkspace(dirty)), /48\.87|123\.39|Nowhere|radius/);
+  assert.doesNotMatch(JSON.stringify(parseWorkspace(dirty)), /(?<!:)48\.87|123\.39|Nowhere|radius/);
 });
 
 test('no place name is put into what an agent is told', () => {

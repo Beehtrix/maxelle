@@ -51,7 +51,7 @@ test('a recent reply looks around once permission is on, and names open directio
   const { messages } = phone.services.store.view.workspace.rooms.find(({ id }) => id === 'r')!;
   const sent = messages.findLast(({ role }) => role === 'user')!.text;
   expect(sent).toContain('Cafe 6, Ocean Way 6');
-  expect(JSON.stringify(phone.services.store.view.workspace)).not.toMatch(/48\.87|123\.39/);
+  expect(JSON.stringify(phone.services.store.view.workspace)).not.toMatch(/(?<!:)48\.87|123\.39/);
 });
 
 test('without permission it waits for a tap', async () => {

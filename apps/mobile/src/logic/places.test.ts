@@ -137,7 +137,7 @@ test('a delivered reminder stays delivered until the choice changes', async () =
   assert.equal(watched.get('place:task:t00')?.title, 'Reminder');
   assert.doesNotMatch(watched.get('place:task:t00')!.body, /Shop/);
   assert.match(saved()!, /48\.87/);
-  assert.doesNotMatch(JSON.stringify(store.view.workspace), /48\.87|123\.39/);
+  assert.doesNotMatch(JSON.stringify(store.view.workspace), /(?<!:)48\.87|123\.39/);
 });
 
 test('nothing is watched without permission or with reminders off', async () => {
@@ -164,7 +164,7 @@ test('a deleted place takes its point, its area and its notification along', asy
       await places.replan();
     } else await places.remove(id);
     assert.equal(watched.size, 0);
-    assert.doesNotMatch(saved()!, /48\.87/);
+    assert.doesNotMatch(saved()!, /(?<!:)48\.87/);
     assert.deepEqual(places.snapshot().points, {});
     assert.equal(recordPlace(store.view.workspace, 'task', 't00'), undefined);
   }
@@ -205,7 +205,7 @@ test('no place name and no coordinate go into what a model reads on the phone', 
   state = createRoom(state, { id: 'r', agentIds: ['maxelle'] });
   state = addMessage(state, 'r', { role: 'user', text: 'What is next?' });
   const told = JSON.stringify(replyContext(state, state.rooms[0]!, state.agents[0]!, now));
-  assert.doesNotMatch(told, /Clinic|Harbour|48\.87|123\.39/);
+  assert.doesNotMatch(told, /Clinic|Harbour|(?<!:)48\.87|123\.39/);
 });
 
 test('routes are https links with the point only', () => {

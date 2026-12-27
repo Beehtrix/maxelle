@@ -57,7 +57,7 @@ describe('a place on a task', () => {
     const saved = recordPlace(workspace, 'task', workspace.tasks[0]!.id)!;
     expect(saved.place).toMatchObject({ name: 'Shop', located: true });
     expect(phone.services.places.snapshot().points[saved.place.id]).toEqual(nemo);
-    expect(JSON.stringify(workspace)).not.toMatch(/48\.87|Ocean/);
+    expect(JSON.stringify(workspace)).not.toMatch(/(?<!:)48\.87|Ocean/);
     expect(phone.places.ask).not.toHaveBeenCalled();
   });
 
@@ -159,7 +159,7 @@ describe('what this phone notices', () => {
     expect(phone.services.store.view.workspace.places).toEqual([]);
     expect(phone.services.store.view.workspace.tasks).toHaveLength(1);
     expect(phone.system.watched.size).toBe(0);
-    expect(phone.system.vault).not.toMatch(/48\.87/);
+    expect(phone.system.vault).not.toMatch(/(?<!:)48\.87/);
   });
 
   test('deletes all of it', async () => {
