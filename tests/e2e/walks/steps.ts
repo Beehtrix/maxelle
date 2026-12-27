@@ -1,6 +1,7 @@
 /** Steps several walks take, the way a person takes them. */
 import type { Page } from 'playwright';
 import type { App } from '../harness/app.js';
+import { waitFor } from '../harness/walk.js';
 
 const kinds = {
   Document: /^Document Letters/,
@@ -73,7 +74,12 @@ export async function approveFromPhone(page: Page, approval: string): Promise<vo
   const field = page.getByRole('textbox', { name: 'Code from your computer' });
   await instead.or(field).first().waitFor();
   if (await instead.isVisible()) await instead.click();
-  await field.fill(approval);
-  await page.getByRole('button', { name: 'Use this code' }).click();
+  // While a window of the web build opens it may take the focus back, and the text with it.
+  const use = page.getByRole('button', { name: 'Use this code' });
+  await waitFor(async () => {
+    await field.fill(approval);
+    return use.isEnabled();
+  }, 'The code did not stay in its field.');
+  await use.click();
   await page.getByRole('button', { name: /^Remove / }).waitFor();
 }
