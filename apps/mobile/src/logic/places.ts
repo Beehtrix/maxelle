@@ -56,8 +56,15 @@ export interface PlacesPlatform {
   ask(): Promise<boolean>;
   here(): Promise<{ latitude: number; longitude: number; accuracy: number }>;
   find(address: string): Promise<Found | undefined>;
-  /** Absent where the system has no place search without a key. */
-  nearby?(query: string, latitude: number, longitude: number): Promise<Nearby[]>;
+  /** Where the phone is, sooner and less exact. */
+  around(): Promise<{ latitude: number; longitude: number }>;
+  /** Absent where the system has no place search without a key. With a kind it looks for that. */
+  nearby?(
+    query: string,
+    kind: string | null,
+    latitude: number,
+    longitude: number,
+  ): Promise<Nearby[]>;
   /** The reminders of places the system still watches. */
   pending(): Promise<string[]>;
   add(alarm: PlaceAlarm): Promise<void>;

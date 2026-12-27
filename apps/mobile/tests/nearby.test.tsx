@@ -21,13 +21,14 @@ function asked() {
     nearby: { query: 'cafe' },
   });
   const phone = fakePlatform({ workspace });
-  const nearby = jest.fn(async (_query: string, latitude: number, longitude: number) =>
-    Array.from({ length: 6 }, (_, at) => ({
-      name: `Cafe ${at + 1}`,
-      address: `Ocean Way ${at + 1}`,
-      latitude: latitude + (at + 1) / 1000,
-      longitude,
-    })),
+  const nearby = jest.fn(
+    async (_query: string, _kind: string | null, latitude: number, longitude: number) =>
+      Array.from({ length: 6 }, (_, at) => ({
+        name: `Cafe ${at + 1}`,
+        address: `Ocean Way ${at + 1}`,
+        latitude: latitude + (at + 1) / 1000,
+        longitude,
+      })),
   );
   Object.assign(phone.places, { nearby });
   return { phone, nearby, path: '/chat/r' };

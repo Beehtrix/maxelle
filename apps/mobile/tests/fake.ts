@@ -75,6 +75,7 @@ export function fakePlatform({
       system.location = 'on';
       return true;
     }),
+    around: jest.fn(async () => ({ latitude: -48.876667, longitude: -123.393333 })),
     here: jest.fn(async () => ({
       latitude: -48.876667,
       longitude: -123.393333,

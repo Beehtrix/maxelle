@@ -11,6 +11,9 @@ export const places: PlacesPlatform = {
   },
   permission: async () => 'off',
   ask: async () => false,
+  around: async () => {
+    throw new Error('The browser preview does not know where it is.');
+  },
   here: async () => {
     throw new Error('Places work in the phone app.');
   },

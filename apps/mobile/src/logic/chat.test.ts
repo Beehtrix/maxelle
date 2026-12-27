@@ -76,6 +76,6 @@ test('looking around stays on the phone, and its block is kept apart from the wo
   assert.equal(visibleDraft('Here.\n' + reply), 'Here.');
   const { workspace } = keepReply(first.workspace, first.roomId, 'maxelle', reply, now);
   const message = workspace.rooms[0]!.messages.at(-1)!;
-  assert.equal(message.text, 'Here is what is around you.');
+  assert.equal(message.text, 'Let me look around you.');
   assert.deepEqual(message.nearby, { query: 'cafe' });
 });

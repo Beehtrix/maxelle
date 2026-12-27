@@ -15,6 +15,8 @@ import {
   mentionsIn,
   messageTitle,
   nearbyInstruction,
+  nearbyMark,
+  nearbyToolInstruction,
   newId,
   planInstruction,
   calendarMessage,
@@ -22,6 +24,7 @@ import {
   type Agent,
   type ChatMention,
   type MessageFile,
+  type MessageNearby,
   type MessageRead,
   type Room,
   type Workspace,
@@ -49,6 +52,8 @@ export function replyContext(
   handsOver = false,
   /** Other agents to work with. `next` is what this one does now, while a team works. */
   team?: { instruction: string; next?: string },
+  /** This phone searches the map and gives the agent what it found. */
+  looks = false,
 ): { system: string; messages: Turn[]; read?: MessageRead } {
   // Chats that stay on the computer are not sent anywhere from here either.
   const turn = personTurn(room);
@@ -76,7 +81,7 @@ export function replyContext(
       : '',
     team?.instruction ?? '',
     planInstruction(now),
-    nearbyInstruction,
+    looks ? nearbyToolInstruction : nearbyInstruction,
     'User-provided profile: ' + JSON.stringify(workspace.profile),
   ]
     .filter(Boolean)
@@ -166,7 +171,9 @@ export function say(
 const marks = ['```maxelle-', '~~~~maxelle-'];
 /** Blocks for the app come at the end of a reply. Not even their first characters may show. */
 export function visibleDraft(text: string): string {
-  const found = [...marks, computerMark].map((mark) => text.indexOf(mark)).filter((at) => at >= 0);
+  const found = [...marks, computerMark, nearbyMark]
+    .map((mark) => text.indexOf(mark))
+    .filter((at) => at >= 0);
   if (found.length) return text.slice(0, Math.min(...found)).trimEnd();
   for (const mark of marks)
     for (let size = Math.min(mark.length, text.length); size > 0; size--)
@@ -184,7 +191,9 @@ export function keepReply(
   read?: MessageRead,
   /** What an agent in a team plans waits for a yes. */
   teaming = false,
-): { workspace: Workspace; missed: boolean } {
+  /** What the agent looked for on the map before it answered. */
+  looked?: MessageNearby,
+): { workspace: Workspace; missed: boolean; id: string } {
   const around = extractNearby(reply);
   const { text, items, invalid } = extractPlan(around.text);
   const id = newId();
@@ -196,14 +205,19 @@ export function keepReply(
     text: (
       text ||
       items.map((item) => item.title).join('\n') ||
-      (around.nearby ? 'Here is what is around you.' : 'I could not do that.')
+      (looked
+        ? 'Here is what is around you.'
+        : around.nearby
+          ? 'Let me look around you.'
+          : 'I could not do that.')
     ).slice(0, 32_000),
-    nearby: around.nearby,
+    nearby: around.nearby ?? looked,
   });
-  if (!items.length) return { workspace: next, missed: invalid };
+  if (!items.length) return { workspace: next, missed: invalid, id };
   const proposed = proposePlan(next, roomId, id, items);
   return {
     workspace: teaming ? proposed : acceptPlan(proposed, roomId, id, now),
     missed: invalid,
+    id,
   };
 }

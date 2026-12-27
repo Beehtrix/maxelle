@@ -52,7 +52,7 @@ export function permissionList({ system, notifications, location, calendar, micr
       id: 'location',
       icon: 'pin',
       title: 'Location',
-      use: 'To save a place when you ask, remind you when you get there and find places near you. Maxelle keeps no record of where you go.',
+      use: 'To save a place when you ask, remind you when you get there and find places near you. When you ask for those, the model that answers sees where you are. Maxelle keeps no record of where you go.',
       read: location.access,
       ask: location.ask,
     });

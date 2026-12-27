@@ -1,4 +1,5 @@
-import type { Message } from '@maxelle/core';
+import type { Message, MessageNearby } from '@maxelle/core';
+import type { Access } from './permissions.js';
 import type { Nearby, PlacesPlatform } from './places.js';
 
 export interface NearbyPlace extends Nearby {
@@ -57,17 +58,32 @@ export function createNearby(platform: PlacesPlatform) {
     for (const listener of listeners) listener();
   };
 
-  /** `tapped` is a press of the person, the only time the system may ask them. */
-  async function look(id: string, query: string, tapped: boolean): Promise<void> {
+  /** Around the phone, nearest first. */
+  async function search({ query, kind }: MessageNearby) {
+    const here = await platform.around();
+    const at = [here.latitude, here.longitude] as const;
+    let found = await platform.nearby!(query, null, ...at);
+    if (!found.length && kind) found = await platform.nearby!(query, kind, ...at);
+    const places = found
+      .map((place) => ({ ...place, meters: metersBetween(here, place) }))
+      .sort((a, b) => a.meters - b.meters);
+    return { here, places };
+  }
+
+  /** `asks`: the person did something just now, the only time the system may ask them. */
+  async function allowed(asks: boolean): Promise<Access> {
+    const access = await platform.permission();
+    if (access !== 'ask' || !asks) return access;
+    await platform.ask();
+    return platform.permission();
+  }
+
+  async function look(id: string, request: MessageNearby, tapped: boolean): Promise<void> {
     const before = states.get(id) ?? idle;
     if (!platform.nearby || before.step === 'looking') return;
     if (!tapped && before !== idle) return;
     try {
-      let access = await platform.permission();
-      if (access === 'ask' && tapped) {
-        await platform.ask();
-        access = await platform.permission();
-      }
+      const access = await allowed(tapped);
       if (access !== 'on') {
         if (access === 'off') set(id, { step: 'denied' });
         else if (tapped) set(id, { step: 'ask' });
@@ -76,13 +92,20 @@ export function createNearby(platform: PlacesPlatform) {
       // Another call may have started while this one waited.
       if (states.get(id)?.step === 'looking') return;
       set(id, { step: 'looking' });
-      const here = await platform.here();
-      const places = (await platform.nearby(query, here.latitude, here.longitude))
-        .map((place) => ({ ...place, meters: metersBetween(here, place) }))
-        .sort((a, b) => a.meters - b.meters);
+      const { places } = await search(request);
       set(id, places.length ? { step: 'found', places } : { step: 'nothing' });
     } catch {
       set(id, { step: 'failed' });
+    }
+  }
+
+  /** For an agent that is answering now. Nothing when this phone cannot or may not look. */
+  async function forAgent(request: MessageNearby) {
+    if (!platform.nearby) return undefined;
+    try {
+      return (await allowed(true)) === 'on' ? await search(request) : undefined;
+    } catch {
+      return undefined;
     }
   }
 
@@ -94,6 +117,9 @@ export function createNearby(platform: PlacesPlatform) {
       return () => void listeners.delete(listener);
     },
     look,
+    forAgent,
+    /** What an agent found shows under its answer without another search. */
+    keep: (id: string, places: NearbyPlace[]) => set(id, { step: 'found', places }),
   };
 }
 export type NearbySearch = ReturnType<typeof createNearby>;

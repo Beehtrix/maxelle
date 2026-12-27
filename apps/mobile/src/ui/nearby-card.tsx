@@ -46,14 +46,14 @@ export function NearbyCard({
   const state = useSyncExternalStore(nearby.subscribe, read, read);
   const [all, setAll] = useState(false);
   const [going, setGoing] = useState<NearbyPlace>();
-  const query = message.nearby!.query;
+  const request = message.nearby!;
   const searches = !!nearby.platform.nearby;
 
   useEffect(() => {
-    if (searchesByItself(message, arrived)) void nearby.look(message.id, query, false);
+    if (searchesByItself(message, arrived)) void nearby.look(message.id, request, false);
   }, [message.id]);
 
-  const look = () => void nearby.look(message.id, query, true);
+  const look = () => void nearby.look(message.id, request, true);
   const open = (url: string) => void places.platform.open(url).catch(() => {});
   const route = (app: MapApp, place: NearbyPlace) => open(directions(app, { ...place, radius: 0 }));
   const found = state.step === 'found' ? state.places : [];
@@ -66,7 +66,7 @@ export function NearbyCard({
   return (
     <Card>
       <T kind="label" accessibilityRole="header">
-        Near you: {query}
+        Near you: {request.query}
       </T>
       {searches ? (
         <View accessibilityLiveRegion="polite">
@@ -77,7 +77,7 @@ export function NearbyCard({
         <Button
           label="Open in Maps"
           kind="secondary"
-          onPress={() => open(mapsSearch(places.platform.system, query))}
+          onPress={() => open(mapsSearch(places.platform.system, request.query))}
         />
       ) : state.step === 'idle' || state.step === 'ask' ? (
         <Button label="Look around me" kind="secondary" onPress={look} />

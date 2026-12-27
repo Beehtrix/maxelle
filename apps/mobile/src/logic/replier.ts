@@ -2,9 +2,11 @@ import {
   bringsCompany,
   callTeam,
   canBeAsked,
+  extractNearby,
   extractTeam,
   finishPart,
   modelFor,
+  nearbyResults,
   newId,
   pauseTeam,
   teamInstruction,
@@ -12,12 +14,14 @@ import {
   teamTurnInstruction,
   teamTurnMessage,
   TeamWork,
+  type MessageNearby,
   type TeamPart,
   type Workspace,
 } from '@maxelle/core';
 import { otherAssistant } from '../../../../packages/providers/catalog.js';
 import { loadParts, type FileStore } from './attachments.js';
 import { keepReply, replyContext, visibleDraft, needsComputer } from './chat.js';
+import type { NearbyPlace, NearbySearch } from './nearby.js';
 import {
   isProvider,
   planQuota,
@@ -25,6 +29,7 @@ import {
   streamReply,
   type Options,
   type ProviderId,
+  type Turn,
 } from './provider.js';
 import type { ChatRequest } from '../../../../packages/sync/models.js';
 import type { PhoneStore } from './store.js';
@@ -58,12 +63,15 @@ export interface ReplierOptions {
   /** Passes the last question of a conversation to the computer. */
   /** This phone, as the owner of the work of a team. */
   device?: () => string;
+  /** The map around this phone. */
+  nearby?: NearbySearch;
   /** Resolves with true when a reply was lost because the app was put away, once it is back. */
   cameBack?: (since: number) => Promise<boolean>;
   handOver?: ((roomId: string, agentIds: readonly string[]) => Promise<void>) | undefined;
 }
 
 const mostWriters = 3;
+const mostSearches = 3;
 const noKey =
   'No API key on this phone, so nothing answers here. Your message is saved. Add a key in Settings, or continue on your computer.';
 
@@ -253,7 +261,7 @@ export class Replier {
     inTeam = false,
     part?: TeamPart,
   ): Promise<boolean> {
-    const { store, now = () => new Date() } = this.options;
+    const { store, nearby, now = () => new Date() } = this.options;
     const workspace: Workspace = store.view.workspace;
     const room = workspace.rooms.find((entry) => entry.id === roomId);
     const agent = workspace.agents.find((entry) => entry.id === agentId);
@@ -285,15 +293,37 @@ export class Replier {
       loaded,
       handsOver,
       team,
+      !!nearby?.platform.nearby,
     );
     const onText = (text: string) =>
       this.writing(roomId, { key: writer, agentId, draft: visibleDraft(text) });
-    const reply = plan
-      ? await planReply({ model, ...context }, plan, { signal, onText })
-      : await streamReply(
-          { provider: provider as ProviderId, model, key: key!, ...context },
-          { fetch: this.options.fetch, signal, onText },
-        );
+    const ask = (messages: Turn[]) =>
+      plan
+        ? planReply({ model, ...context, messages }, plan, { signal, onText })
+        : streamReply(
+            { provider: provider as ProviderId, model, key: key!, ...context, messages },
+            { fetch: this.options.fetch, signal, onText },
+          );
+    let { messages } = context;
+    let reply = await ask(messages);
+    let looked: MessageNearby | undefined;
+    let around: NearbyPlace[] = [];
+    for (let left = mostSearches; left; left--) {
+      const { nearby: request } = extractNearby(reply);
+      const result = request && (await nearby?.forAgent(request));
+      // Without the permission the card under the reply asks for it.
+      if (!request || !result) break;
+      signal.throwIfAborted();
+      looked = request;
+      around = result.places;
+      messages = [
+        ...messages,
+        { role: 'assistant', content: reply },
+        { role: 'user', content: nearbyResults(result.here, around.slice(0, 10), left > 1) },
+      ];
+      reply = await ask(messages);
+    }
+    if (looked) reply = extractNearby(reply).text;
     if (handsOver && needsComputer(reply)) return true;
     let missed = false;
     await store.update((current) => {
@@ -306,17 +336,28 @@ export class Replier {
             ? 'I need to ask something first.'
             : 'Here is the next step for the team.'
           : '');
-      const kept = keepReply(current, roomId, agentId, words, now(), read, inTeam);
-      missed = kept.missed && !inTeam;
+      const saved = keepReply(
+        current,
+        roomId,
+        agentId,
+        words,
+        now(),
+        read,
+        inTeam,
+        around.length ? looked : undefined,
+      );
+      // Before the message shows, so its card does not search again.
+      if (around.length) nearby?.keep(saved.id, around);
+      missed = saved.missed && !inTeam;
       if (part)
         return finishPart(
-          kept.workspace,
+          saved.workspace,
           roomId,
           part.id,
           call,
           others.map(({ id }) => id),
         );
-      return callTeam(kept.workspace, roomId, call, {
+      return callTeam(saved.workspace, roomId, call, {
         agentId,
         id: newId(),
         heard,

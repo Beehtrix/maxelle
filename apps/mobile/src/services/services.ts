@@ -199,8 +199,10 @@ export function createServices(platform: Platform) {
     if (!platform.visible()) await new Promise<void>((resolve) => back.push(resolve));
     return true;
   }
+  const nearby = createNearby(platform.places);
   const replier = new Replier({
     store,
+    nearby,
     key,
     plan: account.models,
     planReady: () => !!view.billing?.models,
@@ -754,7 +756,7 @@ export function createServices(platform: Platform) {
     computers: seats,
     phone,
     places,
-    nearby: createNearby(platform.places),
+    nearby,
     permissions,
     /** What the computer showed after the person added this phone there. */
     approvalKeys: approvals,

@@ -34,7 +34,7 @@ EAS and App Store Connect ask whether the app uses encryption that is not exempt
 
 The camera (scan the sync code, take a photo) and the photo library texts are in `app.json`. Notifications use the system's own question; the push entitlement comes from the `expo-notifications` plugin. Dictation asks for the microphone and speech recognition. Location is While Using only, asked when the person saves a place or turns on a reminder there (the text is in the `expo-location` entry of `app.json`): no Always, no background mode, no record of visits. Android has places and directions, not reminders on arrival. No Face ID.
 
-For the store forms: location is not collected. A note for Apple review: "Location is optional. It is used to save a place the user names and to schedule a system notification for that place (UNLocationNotificationTrigger). The app needs only When In Use access, does not record visits and does not send coordinates to our servers. To test: add a task, choose Where, save a place, turn on Remind me there."
+For the store forms: precise location is sent off the phone for one purpose, app functionality, only when the person asks for places near them. It goes to the model that answers (through our server with the models of a plan), is not stored and not linked to the person. A note for Apple review: "Location is optional. It is used to save a place the user names and to schedule a system notification for that place (UNLocationNotificationTrigger). The app needs only When In Use access, and does not record visits. Coordinates leave the phone only with a request for places nearby, to answer it, and are not stored. To test: add a task, choose Where, save a place, turn on Remind me there."
 
 ## What Expo Go cannot show
 

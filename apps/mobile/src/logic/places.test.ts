@@ -59,6 +59,7 @@ function phone(start: Workspace) {
     },
     permission: async () => location,
     ask: async () => true,
+    around: async () => ({ latitude: 0, longitude: 0 }),
     here: async () => ({ ...point, accuracy: 20 }),
     find: async () => undefined,
     pending: async () => [...watched.keys()],

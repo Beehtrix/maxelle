@@ -4,7 +4,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import * as SecureStore from 'expo-secure-store';
 import { deleteDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Linking, Platform as System } from 'react-native';
-import type { Found, Nearby, PlaceAlarm, PlacesPlatform } from '../logic/places';
+import type { Found, PlaceAlarm, PlacesPlatform } from '../logic/places';
 
 interface Native {
   /** iOS only. */
@@ -14,7 +14,7 @@ interface Native {
   /** Android only: the address search of the system needs no permission of its own. */
   find?(address: string): Promise<Found | null>;
   /** iOS only. */
-  nearby?(query: string, latitude: number, longitude: number): Promise<Nearby[]>;
+  nearby?: PlacesPlatform['nearby'];
 }
 const native = requireOptionalNativeModule<Native>('MaxellePlaces');
 
@@ -79,6 +79,21 @@ export const places: PlacesPlatform = {
       accuracy: coords.accuracy ?? Infinity,
     };
   },
+  async around() {
+    // Indoors a fresh position can take long, and a search by streets does not need one.
+    const known = await Location.getLastKnownPositionAsync({
+      maxAge: 3 * 60_000,
+      requiredAccuracy: 1000,
+    }).catch(() => null);
+    if (known) return known.coords;
+    const fresh = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    fresh.catch(() => {});
+    const late = new Promise<null>((resolve) => setTimeout(resolve, 10_000, null));
+    const found =
+      (await Promise.race([fresh, late]).catch(() => null)) ??
+      (await Location.getLastKnownPositionAsync());
+    return (found ?? (await fresh)).coords;
+  },
   async find(address) {
     if (native?.find) return (await native.find(address)) ?? undefined;
     const [first] = await Location.geocodeAsync(address);
@@ -95,8 +110,8 @@ export const places: PlacesPlatform = {
   },
   ...(native?.nearby
     ? {
-        nearby: (query: string, latitude: number, longitude: number) =>
-          native.nearby!(query, latitude, longitude),
+        nearby: (query: string, kind: string | null, latitude: number, longitude: number) =>
+          native.nearby!(query, kind, latitude, longitude),
       }
     : {}),
   pending: async () => (await native?.pending?.()) ?? [],

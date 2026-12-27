@@ -15,22 +15,45 @@ struct PlaceAlarm: Record {
   @Field var on: String = "arrive"
 }
 
+/// What a kind of place is on the map, whatever language the person speaks.
+private let kinds: [String: [MKPointOfInterestCategory]] = [
+  "restaurant": [.restaurant], "cafe": [.cafe], "bakery": [.bakery], "bar": [.nightlife],
+  "grocery": [.foodMarket], "shop": [.store], "pharmacy": [.pharmacy], "hospital": [.hospital],
+  "atm": [.atm, .bank], "bank": [.bank], "fuel": [.gasStation], "charger": [.evCharger],
+  "parking": [.parking], "hotel": [.hotel], "gym": [.fitnessCenter], "cinema": [.movieTheater],
+  "museum": [.museum], "park": [.park], "laundry": [.laundry], "library": [.library],
+  "post": [.postOffice], "transport": [.publicTransport], "theater": [.theater],
+  "restroom": [.restroom],
+]
+
 /// Widens once when there is nothing within the first radius, in meters.
 private func search(
-  _ query: String, around center: CLLocationCoordinate2D, radii: [CLLocationDistance],
-  promise: Promise
+  _ query: String, kind: [MKPointOfInterestCategory]?, around center: CLLocationCoordinate2D,
+  radii: [CLLocationDistance], promise: Promise
 ) {
   let radius = radii[0]
-  let request = MKLocalSearch.Request()
-  request.naturalLanguageQuery = query
-  request.region = MKCoordinateRegion(
-    center: center, latitudinalMeters: radius * 2, longitudinalMeters: radius * 2)
-  MKLocalSearch(request: request).start { response, error in
+  let lookup: MKLocalSearch
+  // A search by kind alone reaches only a few kilometers, whatever radius it is given.
+  if let kind, radii.count > 1 {
+    let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
+    request.pointOfInterestFilter = MKPointOfInterestFilter(including: kind)
+    lookup = MKLocalSearch(request: request)
+  } else {
+    let request = MKLocalSearch.Request()
+    request.naturalLanguageQuery = query
+    request.resultTypes = .pointOfInterest
+    if let kind { request.pointOfInterestFilter = MKPointOfInterestFilter(including: kind) }
+    request.region = MKCoordinateRegion(
+      center: center, latitudinalMeters: radius * 2, longitudinalMeters: radius * 2)
+    if #available(iOS 18.0, *) { request.regionPriority = .required }
+    lookup = MKLocalSearch(request: request)
+  }
+  lookup.start { response, error in
     if let error, (error as? MKError)?.code != .placemarkNotFound {
       promise.reject(error)
       return
     }
-    // The region is only a hint to the search, which may answer with places far away.
+    // The region is only a hint to older systems, which may answer with places far away.
     let here = CLLocation(latitude: center.latitude, longitude: center.longitude)
     let found = (response?.mapItems ?? [])
       .map { item -> (MKMapItem, CLLocationDistance) in
@@ -40,7 +63,8 @@ private func search(
       .filter { $0.1 <= radius }
       .sorted { $0.1 < $1.1 }
     if found.isEmpty && radii.count > 1 {
-      search(query, around: center, radii: Array(radii.dropFirst()), promise: promise)
+      search(
+        query, kind: kind, around: center, radii: Array(radii.dropFirst()), promise: promise)
     } else {
       promise.resolve(found.prefix(10).map { place($0.0) })
     }
@@ -70,9 +94,10 @@ public class MaxellePlacesModule: Module {
     Name("MaxellePlaces")
 
     AsyncFunction("nearby") {
-      (query: String, latitude: Double, longitude: Double, promise: Promise) in
+      (query: String, kind: String?, latitude: Double, longitude: Double, promise: Promise) in
       search(
-        query, around: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+        query, kind: kind.flatMap { kinds[$0] },
+        around: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
         radii: [3_000, 15_000], promise: promise)
     }.runOnQueue(.main)
 

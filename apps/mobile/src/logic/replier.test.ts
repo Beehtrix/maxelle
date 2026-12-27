@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { say } from './chat.js';
 import { maxelleSays, type ChatRequest } from '../../../../packages/sync/models.js';
 import { Replier, type ReplierOptions } from './replier.js';
+import { createNearby } from './nearby.js';
+import type { PlacesPlatform } from './places.js';
 import { PhoneStore } from './store.js';
 import type { Options } from './provider.js';
 
@@ -23,6 +25,7 @@ async function phone(
   plan?: ReplierOptions['plan'],
   handOver?: ReplierOptions['handOver'],
   cameBack?: ReplierOptions['cameBack'],
+  nearby?: ReplierOptions['nearby'],
 ) {
   const store = new PhoneStore({ read: async () => null, write: async () => {} });
   await store.load();
@@ -38,6 +41,7 @@ async function phone(
     planReady: () => !!plan,
     handOver,
     ...(cameBack ? { cameBack } : {}),
+    ...(nearby ? { nearby } : {}),
   });
   let roomId = '';
   let answering: string[] = [];
@@ -241,4 +245,43 @@ test('a failure pauses the team, and it goes on from the same part', async () =>
   assert.equal(run().state, 'done');
   assert.equal(run().by, 'phone');
   assert.equal(messages().at(-1)!.text, 'Result.');
+});
+
+test('an agent looks around, tries again when nothing is there, and answers from what it got', async () => {
+  const here = { latitude: -48.876667, longitude: -123.393333 };
+  const asked: string[] = [];
+  const nearby = createNearby({
+    permission: async () => 'on',
+    around: async () => here,
+    nearby: async (query: string) => {
+      asked.push(query);
+      return query === 'ramen'
+        ? [{ name: 'Ramen Bay', address: 'Ocean Way 1', latitude: -48.8757, longitude: -123.3933 }]
+        : [];
+    },
+  } as unknown as PlacesPlatform);
+  const block = (query: string) => '```maxelle-nearby\n' + JSON.stringify({ query }) + '\n```';
+  const replies = [block('ramen for a late dinner'), block('ramen'), 'Ramen Bay is 100 m away.'];
+  const bodies: string[] = [];
+  const { store, replier, roomId, messages } = await phone(
+    async (_url, init) => {
+      bodies.push(String(init?.body));
+      return answer(replies[bodies.length - 1]!);
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    nearby,
+  );
+  await replier.answer(roomId, ['mira']);
+  assert.deepEqual(asked, ['ramen for a late dinner', 'ramen']);
+  assert.match(bodies[1]!, /Nothing was found/);
+  assert.match(bodies[2]!, /-48\.8767/);
+  const last = messages().at(-1)!;
+  assert.deepEqual([last.text, last.nearby], ['Ramen Bay is 100 m away.', { query: 'ramen' }]);
+  const shown = nearby.state(last.id);
+  assert.equal(shown.step === 'found' && shown.places[0]!.name, 'Ramen Bay');
+  // Where the person is was part of that one reply only.
+  assert.doesNotMatch(JSON.stringify(store.view.workspace), /48\.87/);
 });
