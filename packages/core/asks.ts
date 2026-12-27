@@ -34,7 +34,7 @@ export function askComputer(
   agentIds: readonly string[],
   now = new Date(),
   document = '',
-  only: Pick<MessageAsk, 'computer' | 'service'> = {},
+  only: Pick<MessageAsk, 'computer' | 'service' | 'go'> = {},
 ): Workspace {
   return {
     ...state,

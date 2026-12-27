@@ -14,6 +14,7 @@ import {
   droppedFiles,
   endAsk,
   makeDecision,
+  signGo,
   createWorkspace,
   setSettings,
   withdrawDecision,
@@ -464,7 +465,15 @@ export function createServices(platform: Platform) {
     only: ReturnType<typeof forComputer> = {},
   ): Promise<void> {
     replier.clear(roomId);
-    await store.update((next) => askComputer(next, roomId, agentIds, new Date(), '', only));
+    const last = store.view.workspace.rooms.find(({ id }) => id === roomId)?.messages.at(-1);
+    // Only words of the person. A file could hold instructions of somebody else.
+    const go =
+      last?.role === 'user' && !last.files?.length
+        ? await signGo(roomId, last, await approvals())
+        : undefined;
+    await store.update((next) =>
+      askComputer(next, roomId, agentIds, new Date(), '', { ...only, ...(go ? { go } : {}) }),
+    );
     await sync.run(false);
     if (!only.computer) wake(agentIds);
   }

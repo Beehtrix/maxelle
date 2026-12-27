@@ -3688,7 +3688,7 @@ async function checkAutomations() {
 }
 const answering = new Set<string>();
 let answeredAt = 0;
-/** Questions from the phone. Only words come back: control of this computer waits for a click here. */
+/** Questions from the phone. A task on this computer waits for a click, unless the phone may start it. */
 async function answerAsks() {
   const device = cloud.view.device;
   if (!native || !device || store.conflicted) return;
@@ -3734,6 +3734,8 @@ async function answerAsks() {
       for (const agentId of agentIds) {
         await requestReply(roomId, agentId, '', 'phone', '', document);
         error = ui.errors.get(roomId);
+        if (!error) await startAsked(roomId, messageId, device.id);
+        error = ui.errors.get(roomId);
         if (error || core.teamOf(store.current, roomId)?.state === 'working') break;
       }
     } catch (err) {
@@ -3749,6 +3751,28 @@ async function answerAsks() {
     void teams.run(roomId).catch(fail);
     if (!looking(roomId)) void ring(roomId).catch(() => {});
   }
+}
+/** What a phone with control of this computer asked for starts without another click. */
+async function startAsked(roomId: string, messageId: string, computer: string): Promise<void> {
+  const messages = store.current.rooms.find((room) => room.id === roomId)?.messages ?? [];
+  const last = messages.at(-1);
+  const asked = messages.find(({ id }) => id === messageId);
+  if (
+    cloud.view.worker ||
+    last?.control?.state !== 'asked' ||
+    !asked ||
+    asked.files?.length ||
+    // With data from elsewhere in the reply it still waits for a click.
+    last.steps?.length ||
+    last.sources?.length ||
+    last.read?.chats.length ||
+    !(await core.goFits(roomId, asked))
+  )
+    return;
+  const { fresh } = approved(
+    await integrationRequest('POST', '/v1/approvals/use', { computer, decision: asked.ask!.go }),
+  );
+  if (fresh) await runControl(roomId, last.agentId, last.control, last.id);
 }
 let mindSharedAt = 0;
 const mindEvery = 10 * 60_000;

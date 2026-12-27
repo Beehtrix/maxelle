@@ -258,6 +258,7 @@ function ask(value: unknown): MessageAsk {
   const v = object(value, 'message.ask');
   if (v.state !== 'waiting' && v.state !== 'working' && v.state !== 'failed')
     return invalid('message.ask');
+  const [go] = v.go === undefined ? [] : decodeDecisions([v.go]);
   return {
     state: v.state,
     agentIds: list(v.agentIds, 'message.ask', id),
@@ -267,6 +268,7 @@ function ask(value: unknown): MessageAsk {
     ...(v.computer === true ? { computer: true as const } : {}),
     ...(v.service === undefined ? {} : { service: string(v.service, 'message.ask', 80) }),
     ...(v.document === undefined ? {} : { document: id(v.document) }),
+    ...(go ? { go } : {}),
   };
 }
 export function parseOutside(value: unknown): OutsideReply {

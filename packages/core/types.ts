@@ -76,6 +76,8 @@ export interface MessageAsk {
   computer?: true;
   /** An integration it needs. Only a computer that has it takes it. */
   service?: string;
+  /** Signed by the phone, so a computer that lets it take control may start at once. */
+  go?: Decision;
 }
 /**
  * The words of another assistant. They stay out of `text`, so no agent, tool, memory or offer

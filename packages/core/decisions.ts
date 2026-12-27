@@ -173,6 +173,45 @@ export async function makeDecision(
   return decision;
 }
 
+/** Longer than this and the person no longer expects the computer to start on its own. */
+const goLife = 60 * 60_000;
+/** Of the words the person sent, so nobody can put others in their place. */
+const goHash = (roomId: string, { id, text }: Message) =>
+  hashOf(roomId, id, 'control', { go: text });
+
+/** A yes in advance to what the person just asked for. It fits no card. */
+export async function signGo(
+  roomId: string,
+  message: Message,
+  keys: readonly ApprovalKey[],
+  now = new Date(),
+): Promise<Decision | undefined> {
+  if (!keys.length) return undefined;
+  const go: Decision = {
+    id: crypto.randomUUID(),
+    roomId,
+    messageId: message.id,
+    card: 'control',
+    hash: await goHash(roomId, message),
+    answer: 'go',
+    at: now.toISOString(),
+    signs: [],
+    state: 'waiting',
+  };
+  for (const { computer, secret } of keys)
+    go.signs.push({ computer: computer.id, mac: await sign(secret, computer.id, go) });
+  return go;
+}
+
+/** Whether it is about these words and still fresh. Who signed it is checked apart. */
+export async function goFits(roomId: string, message: Message, now = new Date()): Promise<boolean> {
+  const go = message.ask?.go;
+  if (!go || go.answer !== 'go' || go.roomId !== roomId || go.messageId !== message.id)
+    return false;
+  const age = now.getTime() - Date.parse(go.at);
+  return age <= goLife && age >= -ahead && go.hash === (await goHash(roomId, message));
+}
+
 /** A second tap on the same card changes nothing. */
 export function addDecision(state: Workspace, decision: Decision): Workspace {
   if (live(decisionFor(state, decision.messageId))) return state;

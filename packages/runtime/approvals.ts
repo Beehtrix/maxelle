@@ -70,10 +70,10 @@ export function createApprovals({ vault, durable }: { vault: Vault; durable: boo
   const view = () => ({
     phones: read<Kept>(phonesRow).map(({ secret: _, ...phone }) => phone),
   });
-  async function known(computer: string, decision: Decision): Promise<boolean> {
-    let found = false;
-    for (const { secret } of read<Kept>(phonesRow))
-      if (await signedBy(secret, computer, decision)) found = true;
+  async function known(computer: string, decision: Decision): Promise<Kept | undefined> {
+    let found: Kept | undefined;
+    for (const phone of read<Kept>(phonesRow))
+      if (await signedBy(phone.secret, computer, decision)) found = phone;
     return found;
   }
   function asked(body: Record<string, unknown>) {
@@ -106,7 +106,7 @@ export function createApprovals({ vault, durable }: { vault: Vault; durable: boo
     },
     async check(body: Record<string, unknown>) {
       const { computer, decision } = asked(body);
-      return { known: await known(computer, decision) };
+      return { known: !!(await known(computer, decision)) };
     },
     allow(body: Record<string, unknown>) {
       const chosen = id(body.id);
@@ -185,7 +185,9 @@ export function createApprovals({ vault, durable }: { vault: Vault; durable: boo
     /** Written down before the answer is yes, so nothing is carried out a second time. */
     async use(body: Record<string, unknown>) {
       const { computer, decision } = asked(body);
-      if (!(await known(computer, decision))) return { fresh: false };
+      const phone = await known(computer, decision);
+      // Starting without a card is part of the control the person gave this phone.
+      if (!phone || (decision.answer === 'go' && !phone.control)) return { fresh: false };
       // Nothing is awaited between reading the list and writing it.
       const used = read<{ id: string; at: number }>(usedRow).filter(
         (entry) => Date.now() - entry.at < 2 * decisionLife,

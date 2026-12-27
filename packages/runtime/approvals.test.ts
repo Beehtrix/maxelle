@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { approvalKey } from '../core/decisions.js';
+import { approvalKey, signGo } from '../core/decisions.js';
+import type { Message } from '../core/types.js';
 import { liveRequestLife, makeLiveRequest } from '../core/live.js';
 import { startServer } from '../integrations/server.js';
 import { createApprovals } from './approvals.js';
@@ -92,4 +93,30 @@ test('a live view is asked for once, for a short while, and only as allowed', as
   assert.equal(await approvals.watcher('mac', stretched), undefined);
   approvals.remove({ id });
   assert.equal(await approvals.watcher('mac', await ask('window', 'n8')), undefined);
+});
+
+test('a yes in advance starts something once, and only from a phone with control', async () => {
+  const rows = new Map<string, string>();
+  const approvals = createApprovals({
+    vault: {
+      get: (id) => rows.get(id),
+      set: (id, _, value) => void rows.set(id, value),
+      delete: (id) => void rows.delete(id),
+    },
+    durable: true,
+  });
+  const key = approvalKey(approvals.add({ computer: { id: 'mac', name: 'Mac' } }).text)!;
+  const { id } = approvals.view().phones[0]!;
+  const message = { id: 'm', role: 'user' as const, text: 'Open Notes.', at: '' };
+  const go = async () => ({
+    computer: 'mac',
+    decision: await signGo('r', message as unknown as Message, [key]),
+  });
+  assert.deepEqual(await approvals.use(await go()), { fresh: false });
+  approvals.allow({ id, watch: true, control: true });
+  const once = await go();
+  assert.deepEqual(await approvals.use(once), { fresh: true });
+  assert.deepEqual(await approvals.use(once), { fresh: false });
+  const other = await go();
+  assert.deepEqual(await approvals.use({ ...other, computer: 'pc' }), { fresh: false });
 });
