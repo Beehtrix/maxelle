@@ -30,8 +30,6 @@ async function service() {
   return { db, sql };
 }
 
-const none = { names: ['openai', 'anthropic'], values: {} };
-
 function memory() {
   const data = new Map<string, string>();
   return {
@@ -143,7 +141,7 @@ test('a desktop reads what the phone synced, and the phone reads its changes', a
     state: 'on',
     label: 'ola@example.com',
     error: '',
-    keys: true,
+    keys: false,
     plan: 'basic',
   });
   const code = await account.reveal();
@@ -161,7 +159,7 @@ test('a desktop reads what the phone synced, and the phone reads its changes', a
       getRandomValues: (array) => webcrypto.getRandomValues(array),
       randomUUID,
     });
-    const { ticket } = await account.sync(onPhone, none);
+    const { ticket } = await account.sync(onPhone);
     await account.keep(ticket);
   } finally {
     Object.defineProperty(globalThis, 'crypto', real);
@@ -175,7 +173,7 @@ test('a desktop reads what the phone synced, and the phone reads its changes', a
 
   const next: Workspace = addTask(desktop.workspace, { id: 't2', title: 'Call the vet' });
   await synchronize(next, desktop.state, keys, send);
-  const back = await account.sync(onPhone, none);
+  const back = await account.sync(onPhone);
   assert.deepEqual(back.workspace?.tasks.map((task) => task.id).sort(), ['t1', 't2']);
 
   const stored = JSON.stringify((await db.query('select * from maxelle.records')).rows);
@@ -189,7 +187,7 @@ test('a second phone needs the code, and a typing mistake is named', async () =>
   const first = phone(sql).account;
   await first.step('google');
   const code = await first.reveal();
-  const sent = await first.sync(createWorkspace(), none);
+  const sent = await first.sync(createWorkspace());
   await first.keep(sent.ticket);
 
   const second = phone(sql).account;
@@ -201,7 +199,7 @@ test('a second phone needs the code, and a typing mistake is named', async () =>
   await db.close();
 });
 
-test('API keys reach the phone sealed, and stay out when the switch is off', async () => {
+test('API keys other devices share never reach the phone, and it does not delete them', async () => {
   const { sql } = await service();
   const { account, seen } = phone(sql);
   await account.step('google');
@@ -213,21 +211,16 @@ test('API keys reach the phone sealed, and stay out when the switch is off', asy
       freshState(),
       keys,
       (request) => synchronizeAccount(sql, 'user_1', JSON.parse(JSON.stringify(request))),
-      { names: none.names, values },
+      { names: ['openai', 'anthropic'], values },
     );
   await computer({ anthropic: secret });
-  assert.equal((await account.step('keys-off')).keys, false);
-  assert.deepEqual((await account.sync(createWorkspace(), none)).apiKeys, {});
-  assert.equal((await account.step('keys-on')).keys, true);
-  const answer = await account.sync(createWorkspace(), none);
-  assert.deepEqual(answer.apiKeys, { anthropic: secret });
-  await account.keep(answer.ticket);
-  await account.sync(createWorkspace(), {
-    names: none.names,
-    values: { anthropic: secret, openai: 'sk-from-the-phone' },
-  });
-  assert.equal((await computer({})).vault.openai, 'sk-from-the-phone');
-  assert.ok(!seen.some(({ body }) => /from-the/.test(body)));
+  for (let round = 0; round < 2; round++) {
+    const answer = await account.sync(createWorkspace());
+    assert.doesNotMatch(JSON.stringify(answer), /sk-ant/);
+    await account.keep(answer.ticket);
+  }
+  assert.equal((await computer({})).vault.anthropic, secret);
+  assert.ok(!seen.some(({ body }) => /sk-ant/.test(body)));
 });
 
 test('takes a file the computer left, once', async () => {
@@ -235,7 +228,7 @@ test('takes a file the computer left, once', async () => {
   const { account } = phone(sql);
   await account.step('google');
   const keys = await openKeys(await account.reveal());
-  await account.keep((await account.sync(createWorkspace(), none)).ticket);
+  await account.keep((await account.sync(createWorkspace())).ticket);
   const id = randomUUID();
   const data = randomBytes(3_000_000).toString('base64');
   const parts = await sendParcel(keys, (request) => handParcel(sql, 'user_1', request), id, data);
@@ -248,7 +241,7 @@ test('registers for pushes once for the same token and reminders', async () => {
   const { db, sql } = await service();
   const { account, seen } = phone(sql);
   await account.step('google');
-  await account.keep((await account.sync(createWorkspace(), none)).ticket);
+  await account.keep((await account.sync(createWorkspace())).ticket);
   const posts = () => seen.filter(({ url }) => url.endsWith('/api/devices')).length;
   const token = 'ExponentPushToken[abc]';
   await account.register(token, ['task:t1:x']);
@@ -272,7 +265,7 @@ test('asks for the kinds of news it wants, and reads what a push was about', asy
   const { db, sql } = await service();
   const { account } = phone(sql);
   await account.step('google');
-  await account.keep((await account.sync(createWorkspace(), none)).ticket);
+  await account.keep((await account.sync(createWorkspace())).ticket);
   const keys = await openKeys(await account.reveal());
   await account.register('ExponentPushToken[abc]', [], { reminders: false, kinds: ['waiting'] });
   const { rows } = await db.query<{ push: { want: string[]; reminders: boolean } }>(
@@ -300,7 +293,7 @@ test('the phone wakes the cloud only while the person lets it work', async () =>
   assert.equal((await account.step('work-on')).work?.on, true);
   assert.equal(asked()[0]!.code, await account.reveal());
   // A sync must not make the phone forget it, or it would never wake the cloud again.
-  assert.equal((await account.sync(createWorkspace(), none)).work?.on, true);
+  assert.equal((await account.sync(createWorkspace())).work?.on, true);
   await account.wake();
   assert.equal((await account.step('work-off')).work?.on, false);
   await account.wake();

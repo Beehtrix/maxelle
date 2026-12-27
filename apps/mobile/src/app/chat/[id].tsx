@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCloud,
   useComputers,
-  usePhone,
   useReplies,
   useServices,
   useWorkspace,
@@ -214,7 +213,7 @@ export default function Chat() {
           {trouble && room ? (
             <View style={{ gap: 8, alignItems: 'flex-start' }}>
               <Notice text={trouble.text} />
-              {trouble.needsKey ? (
+              {trouble.needsSetup ? (
                 <Button
                   label="Open Settings"
                   kind="secondary"
@@ -282,7 +281,6 @@ function Named({ text, mentions }: { text: string; mentions: readonly ChatMentio
 /** What happens to the last question while a computer has it. */
 function Waiting({ room }: { room: Room }) {
   const { answer, withdraw } = useServices();
-  const { keys } = usePhone();
   const { billing, work } = useCloud();
   const models = billing?.models;
   const workspace = useWorkspace();
@@ -333,7 +331,7 @@ function Waiting({ room }: { room: Room }) {
               onPress={() => void answer(room.id, ask.agentIds)}
             />
           ) : null}
-          {keys.length || models ? (
+          {models ? (
             <Button
               label="Answer on this phone"
               kind="secondary"

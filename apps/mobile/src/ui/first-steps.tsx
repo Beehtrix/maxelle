@@ -14,7 +14,6 @@ import { T } from './text';
 import { colors, target } from './theme';
 
 const places = {
-  key: '/settings',
   message: { pathname: '/chat/[id]', params: { id: 'new' } },
   plan: '/add',
   sync: '/settings',

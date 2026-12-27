@@ -30,23 +30,19 @@ export const missingSteps = (workspace: Workspace): IntroStep[] => {
 };
 
 export interface FirstStep {
-  id: 'key' | 'message' | 'plan' | 'sync';
+  id: 'message' | 'plan' | 'sync';
   title: string;
   done: boolean;
 }
 
 export function firstSteps(
   workspace: Workspace,
-  phone: { keys: readonly string[]; syncing: boolean; syncAvailable: boolean; works: Works },
+  phone: { syncing: boolean; syncAvailable: boolean },
 ): FirstStep[] {
-  const sync: FirstStep[] = phone.syncAvailable
-    ? [{ id: 'sync', title: 'Turn on syncing', done: phone.syncing }]
-    : [];
-  const own = phone.works === 'phone';
   return [
-    ...(own
-      ? [{ id: 'key' as const, title: 'Add a model key', done: phone.keys.length > 0 }]
-      : sync),
+    ...(phone.syncAvailable
+      ? [{ id: 'sync' as const, title: 'Turn on syncing', done: phone.syncing }]
+      : []),
     {
       id: 'message',
       title: 'Write your first message',
@@ -57,6 +53,5 @@ export function firstSteps(
       title: 'Add something to your plan',
       done: workspace.tasks.length + workspace.events.length > 0,
     },
-    ...(own ? sync : []),
   ];
 }

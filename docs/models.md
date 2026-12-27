@@ -27,6 +27,7 @@ Ask in a conversation: "add Groq", or "connect my model from LM Studio". Maxelle
 - The key is stored encrypted on this computer and belongs to that address. If the address changes, nothing is sent until you connect the provider again.
 - Addresses on the internet need `https`. Plain `http` works only for this computer.
 - These providers answer on the computer where you added them. The phone and the cloud do not use them.
+- The phone answers with the plan quota or passes the question to your computer. It does not use API keys.
 
 The list is a file you can read and edit, `providers.json` in the app's data folder (on macOS `~/Library/Application Support/ai.maxelle.maxelle`). It holds no keys:
 

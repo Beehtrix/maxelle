@@ -24,10 +24,8 @@ test('the phone sends Maxelle, sees it and takes it out', async () => {
   const services = phone();
   jest
     .spyOn(services.account, 'status')
-    .mockResolvedValue({ state: 'on', label: '', error: '', keys: true, plan: 'premium' });
-  jest
-    .spyOn(services.account, 'sync')
-    .mockResolvedValue({ ticket: 't', plan: 'premium', apiKeys: {} });
+    .mockResolvedValue({ state: 'on', label: '', error: '', keys: false, plan: 'premium' });
+  jest.spyOn(services.account, 'sync').mockResolvedValue({ ticket: 't', plan: 'premium' });
   jest.spyOn(services.account, 'keep').mockResolvedValue();
   jest.spyOn(services.account, 'meetingBot').mockResolvedValue(true);
   const live = {

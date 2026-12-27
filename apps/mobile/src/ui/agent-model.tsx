@@ -1,15 +1,15 @@
-import { isOwnProvider, ownProviderName, type ModelChoice, type Workspace } from '@maxelle/core';
-import { Fragment, useState } from 'react';
-import { View } from 'react-native';
+import { isOwnProvider, ownProviderName, type ModelChoice } from '@maxelle/core';
+import { useState } from 'react';
 import { fromPress, type Origin } from './origin';
-import { isProvider, planQuota, providers, type ProviderId } from '../logic/provider';
-import { useCloud, usePhone, useWorkspace } from '../services/context';
-import { Button, Field, Line } from './controls';
+import { planQuota } from '../logic/provider';
+import { useCloud } from '../services/context';
 import { MenuRow } from './menu-row';
 import { Sheet, useSheet } from './sheet';
 import { T } from './text';
 
 const computerOnly: Record<string, string> = {
+  openai: 'OpenAI',
+  gemini: 'Gemini',
   ollama: 'Ollama',
   'codex-sdk': 'Codex',
   'claude-sdk': 'Claude Code',
@@ -17,18 +17,7 @@ const computerOnly: Record<string, string> = {
 const nameOf = ({ provider, model }: ModelChoice) =>
   provider === planQuota.id
     ? planQuota.label
-    : `${isProvider(provider) ? providers[provider].label : (computerOnly[provider] ?? (isOwnProvider(provider) ? ownProviderName(provider) : provider))}, ${model}`;
-
-/** The defaults of each provider and every model something here already uses. */
-function known(workspace: Workspace, provider: ProviderId, draft?: ModelChoice): string[] {
-  const used = [workspace.settings, ...workspace.agents.map((agent) => agent.model), draft];
-  return [
-    ...new Set([
-      providers[provider].defaultModel,
-      ...used.flatMap((choice) => (choice?.provider === provider ? [choice.model] : [])),
-    ]),
-  ];
-}
+    : `${computerOnly[provider] ?? (isOwnProvider(provider) ? ownProviderName(provider) : provider)}, ${model}`;
 
 export function AgentModel({
   value,
@@ -38,9 +27,8 @@ export function AgentModel({
   onChange: (next: ModelChoice | undefined) => void;
 }) {
   const [open, setOpen] = useState<{ origin?: Origin | undefined }>();
-  const fallback = nameOf(useWorkspace().settings);
-  const elsewhere =
-    value && (Object.hasOwn(computerOnly, value.provider) || isOwnProvider(value.provider));
+  const fallback = useCloud().billing?.models ? planQuota.label : 'your computer';
+  const elsewhere = value && value.provider !== planQuota.id;
   return (
     <>
       <MenuRow
@@ -77,10 +65,7 @@ function Choices({
   onChange: (next: ModelChoice | undefined) => void;
   onClose: () => void;
 }) {
-  const workspace = useWorkspace();
-  const { keys } = usePhone();
   const models = useCloud().billing?.models;
-  const [typed, setTyped] = useState<Partial<Record<ProviderId, string>>>({});
   const { ref, close } = useSheet(onClose);
   const choose = (next: ModelChoice | undefined) => {
     onChange(next);
@@ -113,7 +98,7 @@ function Choices({
           }
         />
       ) : null}
-      {value && !isProvider(value.provider) && value.provider !== planQuota.id ? (
+      {value && value.provider !== planQuota.id ? (
         <MenuRow
           icon="check"
           title={nameOf(value)}
@@ -122,41 +107,6 @@ function Choices({
           onPress={close}
         />
       ) : null}
-      {(Object.keys(providers) as ProviderId[]).map((id) => {
-        const { label } = providers[id];
-        const name = typed[id]?.trim() ?? '';
-        return (
-          <Fragment key={id}>
-            <Line />
-            <T kind="label">{keys.includes(id) ? label : `${label}, no key on this phone`}</T>
-            {known(workspace, id, value).map((model) => (
-              <MenuRow
-                key={model}
-                icon={chosen(id, model) ? 'check' : undefined}
-                title={model}
-                selected={chosen(id, model)}
-                onPress={() => pick(id, model)}
-              />
-            ))}
-            <View style={{ gap: 8 }}>
-              <Field
-                label={`Another ${label} model`}
-                hideLabel
-                placeholder={`Another ${label} model`}
-                value={typed[id] ?? ''}
-                onChangeText={(text) => setTyped({ ...typed, [id]: text })}
-                autoCapitalize="none"
-                autoCorrect={false}
-                maxLength={160}
-                onSubmitEditing={() => name && pick(id, name)}
-              />
-              {name ? (
-                <Button label={`Use ${name}`} kind="secondary" onPress={() => pick(id, name)} />
-              ) : null}
-            </View>
-          </Fragment>
-        );
-      })}
     </Sheet>
   );
 }

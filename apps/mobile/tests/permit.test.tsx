@@ -20,7 +20,6 @@ const chat = (
   calendar?: Platform['calendar'],
 ) => {
   let workspace = used();
-  workspace = { ...workspace, settings: { ...workspace.settings, provider: 'anthropic' } };
   workspace = createRoom(workspace, { id: 'r', agentIds: ['maxelle'] });
   workspace = addMessage(workspace, 'r', { role: 'user', text: 'Find a cafe near me' });
   workspace = addMessage(workspace, 'r', {
@@ -30,7 +29,7 @@ const chat = (
     text: 'I need to know where you are for this.',
   });
   workspace = setPermit(workspace, 'r', 'm', permit);
-  return fakePlatform({ workspace, keys: { 'key.anthropic': 'sk-test' }, reply, calendar });
+  return fakePlatform({ workspace, plan: true, reply, calendar });
 };
 const location = { state: 'asked', kind: 'location', device: 'phone' } as const;
 const permitOf = (phone: ReturnType<typeof chat>) =>

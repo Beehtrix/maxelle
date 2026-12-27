@@ -5,13 +5,13 @@ import { MonthTiles } from '../ui/month-tiles';
 import { ApprovalPanel } from '../ui/approval-panel';
 import { useMayWatch } from '../ui/use-may-watch';
 import { useMeetingBot } from '../ui/use-meeting-bot';
-import { usePhone, useServices, useWorkspace } from '../services/context';
+import { usePhone, useCloud, useServices, useWorkspace } from '../services/context';
 import { Button, Card, Line, Notice, Row, SwitchRow } from '../ui/controls';
-import { Model } from '../ui/model';
 import { PermissionList } from '../ui/permission-list';
 import { fromPress, type Origin } from '../ui/origin';
 import { PlanBadge, PremiumSheet, usePlan } from '../ui/plan';
 import { Screen } from '../ui/screen';
+import { planQuota } from '../logic/provider';
 import { SyncPanel } from '../ui/sync-panel';
 import { T } from '../ui/text';
 import { UsageTiles } from '../ui/usage-tiles';
@@ -21,12 +21,13 @@ import { useRun } from '../ui/use-run';
 export default function Settings() {
   const services = useServices();
   const workspace = useWorkspace();
-  const { keys, hideTitles, notifyAnswers, notifyWaiting, followWork } = usePhone();
+  const { hideTitles, notifyAnswers, notifyWaiting, followWork } = usePhone();
   const { error, run } = useRun();
   const router = useRouter();
   const mayWatch = useMayWatch();
   const meetingBot = useMeetingBot();
   const plan = usePlan();
+  const models = useCloud().billing?.models;
   const now = useNow();
   const [offer, setOffer] = useState<{ origin?: Origin | undefined }>();
 
@@ -71,9 +72,18 @@ export default function Settings() {
       <MonthTiles />
       <UsageTiles workspace={workspace} now={now} />
       <T kind="label" accessibilityRole="header">
-        Model on this phone
+        Who answers
       </T>
-      <Model />
+      <Card>
+        <Row
+          title={models ? planQuota.label : 'Your computer'}
+          hint={
+            models
+              ? 'This phone answers with the models of your Maxelle plan. What needs another model or your files goes to your computer.'
+              : 'Your messages go to your connected computer. With Premium this phone answers by itself.'
+          }
+        />
+      </Card>
       <T kind="label" accessibilityRole="header">
         Notifications
       </T>
@@ -160,7 +170,6 @@ export default function Settings() {
       </Card>
       <Button label="Your places" kind="secondary" onPress={() => router.push('/places')} />
       <T kind="small">
-        {keys.length ? 'Keys are in the key store of this phone. ' : ''}
         {services.encrypted()
           ? 'Your data on this phone is encrypted.'
           : 'This preview build does not encrypt its own database.'}

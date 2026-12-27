@@ -113,7 +113,7 @@ describe('a new phone', () => {
     expect(title('What Maxelle may use')).toBeTruthy();
   });
 
-  test('remembers that the phone was chosen, and asks for its key on Home', async () => {
+  test('remembers that the phone was chosen, and starts with a message on Home', async () => {
     const phone = fakePlatform();
     await open(phone.services);
     await toChoice();
@@ -122,7 +122,9 @@ describe('a new phone', () => {
     expect(JSON.parse(phone.stored.get('prefs')!).works).toBe('phone');
     await press('Next');
     await press('Go to Home');
-    expect(screen.getByRole('button', { name: /^Add a model key\. First steps/ })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^Write your first message\. First steps/ }),
+    ).toBeTruthy();
   });
 
   test('says a cancelled sign-in, and lets the person go on without it', async () => {
@@ -209,24 +211,24 @@ describe('someone who already uses the app', () => {
 describe('first steps on Home', () => {
   const row = (title: string, done: number) =>
     screen.getByRole('button', { name: `${title}. First steps, ${done} of 3 done` });
-  const onPhone = async (phone: ReturnType<typeof fakePlatform>) => {
-    phone.stored.set('prefs', JSON.stringify({ works: 'phone' }));
-    await open(phone.services);
+  const inUse = async () => {
+    const phone = withSync();
+    await phone.platform.storage.write({ workspace: JSON.stringify(sample()) });
+    return phone;
   };
 
   test('ask for syncing, not a key, of someone who works on their computer', async () => {
-    const phone = withSync();
-    await phone.platform.storage.write({ workspace: JSON.stringify(sample()) });
+    const phone = await inUse();
     await open(phone.services);
     await fireEvent.press(row('Turn on syncing', 2));
     await settle();
-    expect(screen.queryByText('Add a model key')).toBeNull();
+    expect(screen.queryByText(/key/)).toBeNull();
   });
 
   test('show the next one in a row, and the whole list from it', async () => {
-    const phone = fakePlatform({ workspace: sample() });
-    await onPhone(phone);
-    await fireEvent.press(row('Add a model key', 2));
+    const phone = await inUse();
+    await open(phone.services);
+    await fireEvent.press(row('Turn on syncing', 2));
     await settle();
     for (const label of ['Write your first message, done', 'Add something to your plan, done'])
       expect(screen.getByLabelText(label)).toBeTruthy();
@@ -238,14 +240,14 @@ describe('first steps on Home', () => {
   });
 
   test('say "All set" once everything is done, then leave for good', async () => {
-    const phone = fakePlatform({ workspace: sample() });
-    await onPhone(phone);
-    await act(() => phone.services.saveKey('openai', 'sk-test-12345678'));
+    const { services } = await inUse();
+    fakeCloud(services, async () => {});
+    await open(services);
+    await act(() => services.cloud.act('google'));
     await settle();
     expect(screen.getByText('All set')).toBeTruthy();
     await act(async () => void (await jest.advanceTimersByTimeAsync(3000)));
     expect(screen.queryByText('All set')).toBeNull();
-    await act(() => phone.services.removeKey('openai'));
     expect(screen.queryByRole('button', { name: /First steps/ })).toBeNull();
   });
 

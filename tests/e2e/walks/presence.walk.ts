@@ -27,8 +27,6 @@ walk('the phone knows whether the computer is on, and a question reaches it fast
     const code = await syncCode(app.page);
     // The computer says which it is with its first copy of what it knows.
     await waitFor(() => !!app.workspace().minds?.length, 'The computer did not say its name.');
-    // The computer keeps its key when the phone below forgets its copy. The switch is drawn over.
-    await app.page.getByRole('switch', { name: 'Sync API keys' }).click({ force: true });
     // Somebody else is in front, so the window would not sync for half an hour by itself.
     await app.page.evaluate(() => void (document.hasFocus = () => false));
 
@@ -39,8 +37,6 @@ walk('the phone knows whether the computer is on, and a question reaches it fast
       const on = page.getByRole('button', { name: /^Your computer is connected/ });
       const off = page.getByRole('button', { name: /^Your computer is not connected/ });
       await on.waitFor();
-      // Without a key the phone cannot answer by itself, so it asks the computer.
-      await page.evaluate(() => sessionStorage.removeItem('maxelle.key.openai'));
       await page.screenshot({ path: `${pictures}/home-on.png` });
       await on.click();
       await page.getByText('Where Maxelle works').waitFor();

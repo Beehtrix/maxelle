@@ -61,15 +61,11 @@ describe('an empty phone', () => {
 });
 
 describe('a phone in use', () => {
-  test('saves a key to the key store only, then streams a reply', async () => {
-    const phone = fakePlatform({ reply: 'It is on your list.' });
+  test('streams a reply with the plan, and offers no key anywhere', async () => {
+    const phone = fakePlatform({ plan: true, reply: 'It is on your list.' });
     await open(phone.services, '/settings');
-    await press('Anthropic');
-    await fireEvent.changeText(screen.getByLabelText('Anthropic API key'), 'sk-ant-test-12345678');
-    await press('Save and allow sending to Anthropic');
-    expect(phone.secrets.get('key.anthropic')).toBe('sk-ant-test-12345678');
-    expect([...phone.stored.values()].join()).not.toContain('sk-ant-test');
-    expect(screen.queryByText('sk-ant-test-12345678')).toBeNull();
+    expect(screen.getByText('Plan quota')).toBeTruthy();
+    expect(screen.queryByText(/API key|OpenAI|Anthropic|Gemini/)).toBeNull();
 
     await open(phone.services, '/chat/new');
     await fireEvent.changeText(screen.getByLabelText('Message'), 'Buy bread');
@@ -235,7 +231,7 @@ describe('signed in on a second device', () => {
       state: 'on',
       label: '',
       error: '',
-      keys: true,
+      keys: false,
       plan: 'premium',
     });
     jest.spyOn(services.account, 'usage').mockResolvedValue({
@@ -248,9 +244,7 @@ describe('signed in on a second device', () => {
         credits: 4_200_000,
       },
     });
-    jest
-      .spyOn(services.account, 'sync')
-      .mockResolvedValue({ ticket: 't', plan: 'premium', apiKeys: {} });
+    jest.spyOn(services.account, 'sync').mockResolvedValue({ ticket: 't', plan: 'premium' });
     jest.spyOn(services.account, 'keep').mockResolvedValue();
     await open(services, '/settings');
     await act(() => services.cloud.now());

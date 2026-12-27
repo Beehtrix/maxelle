@@ -11,16 +11,13 @@ const agentOf = (phone: ReturnType<typeof fakePlatform>, id: string) =>
   phone.services.store.view.workspace.agents.find((agent) => agent.id === id)!;
 
 test('an agent gets its own model and goes back to the default', async () => {
-  const phone = fakePlatform({ workspace: used(), keys: { 'key.openai': 'sk-test-12345678' } });
+  const phone = fakePlatform({ workspace: used(), plan: true });
   await open(phone.services, '/agent/mira');
   await press(/^Model, Default/);
-  await press('claude-opus-5-6');
+  await press(/^Plan quota/);
   await press('Save');
-  expect(agentOf(phone, 'mira').model).toEqual({
-    provider: 'anthropic',
-    model: 'claude-opus-5-6',
-  });
-  expect(modelFor(phone.services.store.view.workspace, 'mira').provider).toBe('anthropic');
+  expect(agentOf(phone, 'mira').model).toEqual({ provider: 'maxelle', model: 'auto' });
+  expect(modelFor(phone.services.store.view.workspace, 'mira').provider).toBe('maxelle');
 });
 
 test('a model of the computer is not changed by opening and saving the form', async () => {

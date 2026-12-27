@@ -15,7 +15,6 @@ import {
   endAsk,
   makeDecision,
   signGo,
-  createWorkspace,
   setSettings,
   withdrawDecision,
   type ApprovalKey,
@@ -46,7 +45,7 @@ import { createGlanceKeeper } from './glance-keeper';
 import { noComputers, watchComputers, type Computers } from '../logic/presence';
 import { createAccount, type Account, type AccountOptions } from '../logic/account';
 import { finishIntro, needsIntro, type Works } from '../logic/onboarding';
-import { isProvider, planQuota, providers, type Options, type ProviderId } from '../logic/provider';
+import { planQuota } from '../logic/provider';
 import { createCopies, type PhoneCalendar } from '../logic/copies';
 import { alarms, type Alarm } from '../logic/reminders';
 import { permissionList, type Access } from '../logic/permissions';
@@ -125,7 +124,7 @@ export interface Platform {
   glance: Glance;
   authorize: AccountOptions['authorize'];
   random: AccountOptions['random'];
-  fetch: Options['fetch'];
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
   files: FileStore;
   speech: Speech;
   /** The calendars of the phone, where it has any. */
@@ -140,8 +139,6 @@ export interface Platform {
 }
 
 export interface PhoneState {
-  /** Providers with a saved key. */
-  keys: ProviderId[];
   hideTitles: boolean;
   /** The person closed the list of first steps on Home. */
   stepsDismissed: boolean;
@@ -157,21 +154,19 @@ export interface PhoneState {
   foldedGroups: string[];
 }
 
-const keyName = (provider: ProviderId) => 'key.' + provider;
+/** Keys of model providers that earlier versions kept on the phone. */
+const oldKeys = ['openai', 'gemini', 'anthropic'].map((provider) => 'key.' + provider);
 const prefsKey = 'prefs';
 const approveKey = 'approve';
 const seenKey = 'computers.seen';
 /** How long a computer that is on has to take a question before the cloud is woken. */
 const cloudLater = 20_000;
-/** The same rule as on the desktop, or a key saved here would be refused there. */
-const validKey = /^[\x21-\x7e]{12,400}$/;
 
 /** Everything the screens work with. The platform parts are handed in, so tests can fake them. */
 export function createServices(platform: Platform) {
   const store = new PhoneStore(platform.storage);
   const copies = platform.calendar && createCopies(platform.calendar, platform.storage, store);
   const addCopies = () => void copies?.run().catch(() => {});
-  const key = (provider: ProviderId) => platform.secrets.get(keyName(provider));
   const account: Account = createAccount({
     redirectUri: platform.redirectUri,
     secrets: platform.secrets,
@@ -210,13 +205,11 @@ export function createServices(platform: Platform) {
     store,
     nearby,
     missing: missingPermits,
-    key,
-    plan: account.models,
+    plan: (body, signal) => account.models(body, signal),
     planReady: () => !!view.billing?.models,
     handOver: toComputer,
     device: phoneId,
     cameBack,
-    fetch: platform.fetch,
     files: platform.files,
   });
 
@@ -243,7 +236,6 @@ export function createServices(platform: Platform) {
   };
 
   let state: PhoneState = {
-    keys: [],
     hideTitles: false,
     stepsDismissed: false,
     works: 'computer',
@@ -305,43 +297,10 @@ export function createServices(platform: Platform) {
     publish({ approvers: keys.map(({ computer }) => computer) });
   }
 
-  /** The keys go with the data. One that was changed here meanwhile stays as it is. */
   async function exchange(workspace: Workspace) {
-    const names = Object.keys(providers) as ProviderId[];
-    const values: Record<string, string> = {};
-    for (const name of names) {
-      const value = await key(name);
-      if (value) values[name] = value;
-    }
-    const { apiKeys, sent, ...answer } = await account.sync(workspace, { names, values });
+    const { sent, ...answer } = await account.sync(workspace);
     if (sent) channel?.look();
-    let kept = state.keys;
-    for (const name of names) {
-      const next = apiKeys[name];
-      if (next === undefined || ((await key(name)) ?? undefined) !== values[name]) continue;
-      if (next === null) await platform.secrets.delete(keyName(name));
-      else if (validKey.test(next)) await platform.secrets.set(keyName(name), next);
-      else continue;
-      kept = kept.filter((entry) => entry !== name).concat(next === null ? [] : name);
-    }
-    if (kept !== state.keys) publish({ keys: kept });
     return answer;
-  }
-
-  /** A key that came from another device is used when the chosen provider has none. */
-  async function useSyncedKey(): Promise<void> {
-    const { provider } = store.view.workspace.settings;
-    if (state.keys[0] && !(state.keys as string[]).includes(provider))
-      await services.useProvider(state.keys[0]);
-  }
-
-  /** The model of a new workspace that nobody chose, and that no phone can run. */
-  const { provider: untouched, model: untouchedModel } = createWorkspace().settings;
-  /** Someone with a plan can talk at once. A choice that was made is never replaced. */
-  async function startWithPlan(): Promise<void> {
-    const { provider, model } = store.view.workspace.settings;
-    if (state.keys.length || provider !== untouched || model !== untouchedModel) return;
-    await services.usePlan();
   }
 
   let view: CloudView;
@@ -352,7 +311,7 @@ export function createServices(platform: Platform) {
     step: async (step) => {
       // While the sign-in still works.
       if (step === 'leave' || step === 'erase' || step === 'delete') await glance.leaving();
-      return account.step(step);
+      return step === 'keys-on' || step === 'keys-off' ? account.status() : account.step(step);
     },
     enter: (code) => account.enter(code),
     email: (address) => account.email(address),
@@ -360,7 +319,6 @@ export function createServices(platform: Platform) {
     sync: exchange,
     keep: async (ticket) => {
       await account.keep(ticket);
-      await useSyncedKey();
     },
     current: () => store.view.workspace,
     replace: (before, next) => store.replace(before, next),
@@ -433,7 +391,7 @@ export function createServices(platform: Platform) {
     const earlier = store.view.workspace.rooms.find(({ id }) => id === roomId)?.messages ?? [];
     for (const { id, ask } of earlier) if (ask) await store.update((next) => endAsk(next, id));
     const last = store.view.workspace.rooms.find(({ id }) => id === roomId)?.messages.at(-1);
-    if (view.billing?.models) await startWithPlan();
+    if (view.billing?.models) await services.usePlan();
     // Whoever runs the team has its lead read this.
     const team = store.view.workspace.rooms.find(({ id }) => id === roomId);
     if (team?.team && teamOpen(team)) {
@@ -441,21 +399,19 @@ export function createServices(platform: Platform) {
         return replier.goOn(roomId);
       return toComputer(roomId, [team.team.lead]);
     }
-    if (here || state.works === 'phone' || last?.files?.length)
+    const ready = replier.canAnswer(agentIds);
+    if (here || (ready && state.works === 'phone') || last?.files?.length)
       return replier.answer(roomId, agentIds);
     const only = sync.view.state === 'on' && last && forComputer(store.view.workspace, last);
     if (only) return toComputer(roomId, agentIds, only);
     // Nobody waits for a computer to wake up for something this phone can answer.
-    if (await replier.canAnswer(agentIds))
-      return replier.answer(roomId, agentIds, sync.view.state === 'on');
-    if (sync.view.state !== 'on') {
-      if (state.keys.length || view.billing?.models) return replier.answer(roomId, agentIds);
+    if (ready) return replier.answer(roomId, agentIds, sync.view.state === 'on');
+    if (sync.view.state !== 'on')
       return replier.fail(
         roomId,
         agentIds,
-        'Your message is saved. Turn on syncing in Settings, so your computer can answer, or add a key to answer on this phone.',
+        'Your message is saved. Turn on syncing in Settings, so your computer can answer.',
       );
-    }
     await toComputer(roomId, agentIds);
   }
   async function missingPermits(): Promise<AskedPermit[]> {
@@ -721,12 +677,9 @@ export function createServices(platform: Platform) {
     const seen = await platform.storage.read(seenKey).catch(() => null);
     computers.remember(seen ? JSON.parse(seen) : {});
     const saved = await platform.storage.read(prefsKey).catch(() => null);
-    const keys: ProviderId[] = [];
-    for (const provider of Object.keys(providers) as ProviderId[])
-      if (await key(provider).catch(() => null)) keys.push(provider);
+    for (const name of oldKeys) await platform.secrets.delete(name).catch(() => {});
     const prefs = saved ? JSON.parse(saved) : {};
     publish({
-      keys,
       hideTitles: prefs.hideTitles === true,
       stepsDismissed: prefs.stepsDismissed === true,
       works: prefs.works === 'phone' ? 'phone' : 'computer',
@@ -945,34 +898,6 @@ export function createServices(platform: Platform) {
     syncAvailable: platform.syncAvailable,
     emailSignIn: platform.emailSignIn ?? emailSignIn,
 
-    async saveKey(provider: ProviderId, value: string): Promise<void> {
-      const trimmed = value.trim();
-      if (!validKey.test(trimmed)) throw new Error('This does not look like a key.');
-      await platform.secrets.set(keyName(provider), trimmed);
-      publish({ keys: [...new Set([...state.keys, provider])] });
-      sync.soon();
-      await services.useProvider(provider);
-    },
-    async removeKey(provider: ProviderId): Promise<void> {
-      await platform.secrets.delete(keyName(provider));
-      const keys = state.keys.filter((entry) => entry !== provider);
-      publish({ keys });
-      sync.soon();
-      if (keys[0]) await services.useProvider(keys[0]);
-    },
-    async useProvider(provider: ProviderId, model?: string): Promise<void> {
-      await store.update((workspace) => {
-        const current = workspace.settings;
-        const name =
-          model?.trim() ||
-          (current.provider === provider && isProvider(current.provider)
-            ? current.model
-            : providers[provider].defaultModel);
-        return current.provider === provider && current.model === name
-          ? workspace
-          : setSettings(workspace, { provider, model: name });
-      });
-    },
     /** Answers with the models of the Maxelle plan. */
     async usePlan(): Promise<void> {
       await store.update((workspace) =>

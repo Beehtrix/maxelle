@@ -9,7 +9,7 @@ const premium = {
   state: 'on',
   label: 'ann@example.com',
   error: '',
-  keys: true,
+  keys: false,
   plan: 'premium',
   syncing: false,
   last: '',

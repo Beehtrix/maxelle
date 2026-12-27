@@ -281,7 +281,7 @@ export function HowStep({ onDone }: { onDone: () => void }) {
     <Step
       art={<DotArt drawing="link" />}
       title="How Maxelle thinks"
-      lead="This phone answers you at once, with the credits of your plan or your own key. Work that needs your files or apps goes to your computer, or to a cloud computer."
+      lead="This phone answers you at once, with the models of a Maxelle plan. Without one, and for work that needs your files or apps, your computer or a cloud computer answers."
       actions={<Button label="Continue" onPress={onDone} />}
     />
   );
@@ -317,7 +317,7 @@ export function WhereStep({ onDone }: { onDone: () => void }) {
         <Choice
           title="On my computer"
           plan="basic"
-          text="Free. Chats are answered here at once, bigger work waits for your computer."
+          text="Free. With a plan, chats are answered here at once."
           chosen={choice === 'computer'}
           onPress={() => setChoice('computer')}
         />
@@ -337,7 +337,7 @@ export function WhereStep({ onDone }: { onDone: () => void }) {
         <Choice
           title="Only on this phone"
           plan="basic"
-          text="With the plan quota, or with your own key from Settings."
+          text="With the plan quota. Without it your computer answers."
           chosen={choice === 'phone'}
           onPress={() => setChoice('phone')}
         />

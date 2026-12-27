@@ -74,13 +74,13 @@ async function start({ path = '/', work = false, plan = 'premium' as Plan } = {}
     state: 'on',
     label: 'ann',
     error: '',
-    keys: true,
+    keys: false,
     plan,
     ...(work ? { work: { on: true } } : {}),
   });
   jest
     .spyOn(account, 'sync')
-    .mockResolvedValue({ ticket: 't', plan, apiKeys: {}, ...(work ? { work: { on: true } } : {}) });
+    .mockResolvedValue({ ticket: 't', plan, ...(work ? { work: { on: true } } : {}) });
   jest.spyOn(account, 'keep').mockResolvedValue();
   jest
     .spyOn(account, 'channelSession')

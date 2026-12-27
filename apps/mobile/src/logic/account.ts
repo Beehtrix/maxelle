@@ -21,7 +21,6 @@ import {
   synchronize,
   type SyncAnswer,
   type SyncState,
-  type Vault,
 } from '../../../../packages/sync/engine.js';
 import { takeParcel } from '../../../../packages/sync/parcel.js';
 import {
@@ -68,8 +67,8 @@ export interface AccountStatus {
   state: 'off' | 'signing-in' | 'code' | 'on';
   label: string;
   error: string;
-  /** Whether API keys are part of the encrypted copy. */
-  keys: boolean;
+  /** The phone never takes the API keys other devices share. */
+  keys: false;
   plan: Plan;
   /** As the service last said. Only read, nothing is sold on a phone. */
   billing?: Billing;
@@ -315,7 +314,7 @@ export function createAccount(options: AccountOptions) {
       state: signingIn ? 'signing-in' : !saved ? 'off' : (await read('code')) ? 'on' : 'code',
       label: saved?.label ?? '',
       error,
-      keys: (await read<boolean>('keys')) !== false,
+      keys: false,
       plan: planOf(await read('plan')),
       ...(saved && billing ? { billing } : {}),
       ...(saved && work ? { work } : {}),
@@ -587,25 +586,13 @@ export function createAccount(options: AccountOptions) {
     email,
     otp,
     async step(
-      step:
-        | 'google'
-        | 'github'
-        | 'cancel'
-        | 'leave'
-        | 'erase'
-        | 'delete'
-        | 'keys-on'
-        | 'keys-off'
-        | 'work-on'
-        | 'work-off',
+      step: 'google' | 'github' | 'cancel' | 'leave' | 'erase' | 'delete' | 'work-on' | 'work-off',
     ): Promise<AccountStatus> {
       if (step === 'google' || step === 'github') await signIn(step);
       else if (step === 'cancel') {
         mail = undefined;
         error = '';
-      } else if (step === 'keys-on') await drop('keys');
-      else if (step === 'keys-off') await write('keys', false);
-      else if (step === 'work-on' || step === 'work-off') await letWork(step === 'work-on');
+      } else if (step === 'work-on' || step === 'work-off') await letWork(step === 'work-on');
       else if (step === 'leave') return leave();
       else {
         await call('DELETE', step === 'delete' ? '/api/account?everything=1' : '/api/account');
@@ -632,16 +619,11 @@ export function createAccount(options: AccountOptions) {
       error = '';
       return status();
     },
-    /** `held` are the API keys of this phone. The answer names those that changed elsewhere. */
-    async sync(
-      workspace: Workspace,
-      held: Vault,
-    ): Promise<{
+    async sync(workspace: Workspace): Promise<{
       ticket: string;
       workspace?: Workspace;
       plan: Plan;
       work?: CloudWork;
-      apiKeys: Record<string, string | null>;
       /** Something went up that another device may want. */
       sent?: boolean;
     }> {
@@ -652,21 +634,18 @@ export function createAccount(options: AccountOptions) {
         const saved = await storage.read(stateKey);
         const before = saved === null ? freshState() : (JSON.parse(saved) as SyncState);
         const own = parseWorkspace(workspace);
-        const shared = (await read<boolean>('keys')) !== false;
         let sent = false;
         const tracked = async (request: unknown) => {
           const answered = await push(request);
           sent ||= Object.keys(answered.accepted ?? {}).length > 0;
           return answered;
         };
-        const result = await synchronize(own, before, keys, tracked, shared ? held : undefined);
+        // Without a list of keys the ones other devices share stay where they are, unread.
+        const result = await synchronize(own, before, keys, tracked);
         if ((await read<string>('code')) !== code) throw new AccountError(409, 'Syncing is off.');
         error = '';
         const ticket = base64url(options.random(16));
         pending = { ticket, state: result.state, workspace: result.workspace };
-        const changed = shared
-          ? held.names.filter((name) => held.values[name] !== result.vault[name])
-          : [];
         return {
           ticket,
           sent,
@@ -674,7 +653,6 @@ export function createAccount(options: AccountOptions) {
           // Without it every sync would forget that the person lets Maxelle work in the cloud.
           ...(await read<CloudWork>('work').then((work) => (work ? { work } : {}))),
           ...(result.workspace !== own ? { workspace: result.workspace } : {}),
-          apiKeys: Object.fromEntries(changed.map((name) => [name, result.vault[name] ?? null])),
         };
       } catch (reason) {
         if (reason instanceof AccountError) {

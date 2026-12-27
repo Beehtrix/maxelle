@@ -161,12 +161,6 @@ export function SyncPanel() {
       {on ? (
         <>
           <Line />
-          <SwitchRow
-            title="Sync API keys"
-            hint="Your OpenAI, Gemini and Anthropic keys reach your other devices, encrypted with your sync code."
-            value={cloud.keys}
-            onChange={(value) => void run(() => services.cloud.act(value ? 'keys-on' : 'keys-off'))}
-          />
           {cloud.work && cloud.plan !== 'basic' ? (
             <>
               <Line />

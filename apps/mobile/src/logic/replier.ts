@@ -6,8 +6,6 @@ import {
   extractPermit,
   extractTeam,
   finishPart,
-  isOwnProvider,
-  modelFor,
   nearbyResults,
   newId,
   pauseTeam,
@@ -23,19 +21,10 @@ import {
   type TeamPart,
   type Workspace,
 } from '@maxelle/core';
-import { otherAssistant } from '../../../../packages/providers/catalog.js';
 import { loadParts, type FileStore } from './attachments.js';
 import { keepReply, replyContext, visibleDraft, needsComputer } from './chat.js';
 import type { NearbyPlace, NearbySearch } from './nearby.js';
-import {
-  isProvider,
-  planQuota,
-  planReply,
-  streamReply,
-  type Options,
-  type ProviderId,
-  type Turn,
-} from './provider.js';
+import { planQuota, planReply, type Turn } from './provider.js';
 import type { ChatRequest } from '../../../../packages/sync/models.js';
 import type { PhoneStore } from './store.js';
 
@@ -48,8 +37,8 @@ export interface Replying {
 export interface Trouble {
   agentIds: string[];
   text: string;
-  /** Nothing can answer until a key is saved. */
-  needsKey: boolean;
+  /** Something in Settings has to change first. */
+  needsSetup: boolean;
 }
 export interface RoomReply {
   replying?: Replying[];
@@ -58,11 +47,9 @@ export interface RoomReply {
 
 export interface ReplierOptions {
   store: PhoneStore;
-  key(provider: ProviderId): Promise<string | null>;
   /** Sends a request to the models of the plan. */
   planReady?: () => boolean;
   plan?: ((body: ChatRequest, signal?: AbortSignal) => Promise<Response>) | undefined;
-  fetch: Options['fetch'];
   now?: () => Date;
   files?: FileStore;
   /** Passes the last question of a conversation to the computer. */
@@ -79,23 +66,15 @@ export interface ReplierOptions {
 
 const mostWriters = 3;
 const mostSearches = 3;
-const noKey =
-  'No API key on this phone, so nothing answers here. Your message is saved. Add a key in Settings, or continue on your computer.';
+const noPlan =
+  'This phone answers with the models of a Maxelle plan, and this account has none now. Your message is saved. Connect your computer in Settings, so it can answer.';
 
-/** What answers on this phone: the agent's own model, unless only the computer can run it. */
+/** The phone answers with the plan. Any other model was chosen on a computer and stays there. */
 function phoneModel(workspace: Workspace, agentId: string, name: string) {
-  const own = modelFor(workspace, agentId);
-  // Another assistant runs on the computer. A cloud model must not answer in its name.
-  if (otherAssistant(own.provider))
-    throw new Error(`${name} runs on your computer, so only the computer can answer.`);
-  // A local model was chosen so that nothing leaves the computer. The cloud must not step in.
-  if (own.provider === 'ollama' && workspace.settings.provider !== 'ollama')
-    throw new Error(`${name} uses a model on your computer, so only the computer can answer.`);
-  // The phone does not hold the address and the key of a provider added on the computer.
-  if (isOwnProvider(own.provider))
-    throw new Error(`${name} uses a provider of your computer, so only the computer can answer.`);
-  // Who gets the data was chosen, so no other provider answers in the place of the plan.
-  return isProvider(own.provider) || own.provider === planQuota.id ? own : workspace.settings;
+  const own = workspace.agents.find(({ id }) => id === agentId)?.model;
+  if (own && own.provider !== planQuota.id)
+    throw new Error(`${name} uses a model of your computer, so only the computer can answer.`);
+  return own ?? { provider: planQuota.id, model: planQuota.model };
 }
 
 /** Writes the replies of agents, one conversation at a time each. */
@@ -150,7 +129,7 @@ export class Replier {
       this.wrote(roomId, key);
     } catch (error) {
       const text = error instanceof Error ? error.message : '';
-      this.wrote(roomId, key, { agentIds: [], text, needsKey: false });
+      this.wrote(roomId, key, { agentIds: [], text, needsSetup: false });
     } finally {
       const left = this.writers.get(roomId)! - 1;
       if (left) this.writers.set(roomId, left);
@@ -188,10 +167,10 @@ export class Replier {
   }
 
   /** Agents this phone can write for, besides the one that asks. */
-  private async teammates(agentId: string) {
-    const others = this.options.store.view.workspace.agents.filter(({ id }) => id !== agentId);
-    const ready = await Promise.all(others.map(({ id }) => this.canAnswer([id])));
-    return others.filter((_, index) => ready[index]);
+  private teammates(agentId: string) {
+    return this.options.store.view.workspace.agents.filter(
+      ({ id }) => id !== agentId && this.canAnswer([id]),
+    );
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -207,7 +186,7 @@ export class Replier {
 
   /** Something other than a reply went wrong in this conversation. */
   fail(roomId: string, agentIds: readonly string[], text: string): void {
-    this.set(roomId, { trouble: { agentIds: [...agentIds], text, needsKey: true } });
+    this.set(roomId, { trouble: { agentIds: [...agentIds], text, needsSetup: true } });
   }
 
   clear(roomId: string): void {
@@ -220,20 +199,13 @@ export class Replier {
   }
 
   /** Whether a model that was chosen for these agents can be used from this phone. */
-  async canAnswer(agentIds: readonly string[]): Promise<boolean> {
+  canAnswer(agentIds: readonly string[]): boolean {
     const { workspace } = this.options.store.view;
-    for (const id of agentIds)
-      try {
-        const { provider } = phoneModel(workspace, id, '');
-        const ready =
-          provider === planQuota.id
-            ? this.options.planReady?.()
-            : isProvider(provider) && (await this.options.key(provider));
-        if (!ready) return false;
-      } catch {
-        return false;
-      }
-    return true;
+    if (!this.options.plan || !this.options.planReady?.()) return false;
+    return agentIds.every((id) => {
+      const own = workspace.agents.find((agent) => agent.id === id)?.model;
+      return !own || own.provider === planQuota.id;
+    });
   }
 
   /** Named agents answer one after another, so each sees what the previous one said. */
@@ -254,7 +226,7 @@ export class Replier {
       this.set(roomId, {});
     } catch (error) {
       const text = error instanceof Error ? error.message : 'The reply did not work.';
-      this.set(roomId, { trouble: { agentIds: left, text, needsKey: text === noKey } });
+      this.set(roomId, { trouble: { agentIds: left, text, needsSetup: text === noPlan } });
     } finally {
       this.stops.delete(roomId);
     }
@@ -276,15 +248,14 @@ export class Replier {
     const room = workspace.rooms.find((entry) => entry.id === roomId);
     const agent = workspace.agents.find((entry) => entry.id === agentId);
     if (!room || !agent) throw new Error('This conversation no longer exists.');
-    const { provider, model } = phoneModel(workspace, agentId, agent.name);
-    const plan = provider === planQuota.id ? this.options.plan : undefined;
-    const key = isProvider(provider) ? await this.options.key(provider) : null;
-    if (!plan && !key) throw new Error(noKey);
+    const { model } = phoneModel(workspace, agentId, agent.name);
+    const { plan } = this.options;
+    if (!plan || !this.options.planReady?.()) throw new Error(noPlan);
     const writer = part ? String(part.id) : '';
     this.writing(roomId, { key: writer, agentId, draft: '' });
     const { files } = this.options;
     const loaded = files ? await loadParts(room.messages.slice(-32), files) : undefined;
-    const all = await this.teammates(agentId);
+    const all = this.teammates(agentId);
     const others = part ? canBeAsked(workspace, roomId, all) : all;
     const run = teamOf(workspace, roomId);
     const heard = room.messages.findLast(({ role }) => role === 'user')?.id ?? '';
@@ -310,12 +281,7 @@ export class Replier {
     const onText = (text: string) =>
       this.writing(roomId, { key: writer, agentId, draft: visibleDraft(text) });
     const ask = (messages: Turn[]) =>
-      plan
-        ? planReply({ model, ...context, messages }, plan, { signal, onText })
-        : streamReply(
-            { provider: provider as ProviderId, model, key: key!, ...context, messages },
-            { fetch: this.options.fetch, signal, onText },
-          );
+      planReply({ model, ...context, messages }, plan, { signal, onText });
     let { messages } = context;
     let reply = await ask(messages);
     let looked: MessageNearby | undefined;

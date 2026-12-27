@@ -31,7 +31,7 @@ import { useSay } from '../../ui/use-say';
 export default function Home() {
   const workspace = useWorkspace();
   const cloud = useCloud();
-  const { keys, works, stepsDismissed } = usePhone();
+  const { stepsDismissed } = usePhone();
   const services = useServices();
   const router = useRouter();
   // Set by the "Ask Maxelle" widget.
@@ -63,10 +63,8 @@ export default function Home() {
   const computers = useComputers().all;
   const [where, setWhere] = useState(false);
   const steps = firstSteps(workspace, {
-    keys,
     syncing: cloud.state === 'on',
     syncAvailable: services.syncAvailable,
-    works,
   });
   const starting = !stepsDismissed;
   // The portrait has an empty margin of its own, so it may be a little taller than its space.

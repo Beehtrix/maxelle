@@ -19,7 +19,7 @@ const press = async (name: string | RegExp) => {
   await fireEvent.press(screen.getByRole('button', { name }));
   await settle();
 };
-const synced = { state: 'on', label: '', error: '', keys: true, plan: 'basic' } as const;
+const synced = { state: 'on', label: '', error: '', keys: false, plan: 'basic' } as const;
 const view = { ...synced, syncing: false, last: '' };
 
 async function show(workspace: Workspace, on = true) {

@@ -8,24 +8,26 @@ import type { Alarm } from '../src/logic/reminders';
 
 export function fakePlatform({
   workspace,
-  keys = {},
+  plan = false,
+  secrets: held = {},
   reply = 'Done.',
   calendar,
 }: {
   workspace?: Workspace;
-  keys?: Record<string, string>;
+  /** The account has the models of a plan. */
+  plan?: boolean;
+  secrets?: Record<string, string>;
   reply?: string;
   calendar?: Platform['calendar'];
 } = {}) {
   const stored = new Map<string, string>();
   if (workspace) stored.set('workspace', JSON.stringify(workspace));
-  const secrets = new Map(Object.entries(keys));
+  const secrets = new Map(Object.entries(held));
   const alarms: Alarm[][] = [];
   const event = (data: unknown) => `data: ${JSON.stringify(data)}\n\n`;
   const fetch = jest.fn(async () => {
     const bytes = new TextEncoder().encode(
-      event({ type: 'content_block_delta', delta: { type: 'text_delta', text: reply } }) +
-        event({ type: 'message_stop' }),
+      event({ part: { text: reply } }) + event({ end: { charged: 1 } }),
     );
     let sent = false;
     return {
@@ -168,9 +170,30 @@ export function fakePlatform({
     redirectUri: 'maxelle://sign-in',
     visible: () => true,
   };
+  const services = createServices(platform);
+  if (plan) {
+    const { account } = services;
+    const billing = { open: true, subscribed: true, credits: 0, models: true };
+    const has = {
+      state: 'on',
+      label: '',
+      error: '',
+      keys: false,
+      plan: 'premium',
+      billing,
+    } as const;
+    jest.spyOn(account, 'status').mockResolvedValue(has);
+    jest.spyOn(account, 'sync').mockResolvedValue({ ticket: 't', plan: 'premium' });
+    jest.spyOn(account, 'keep').mockResolvedValue(undefined as never);
+    jest
+      .spyOn(account, 'models')
+      .mockImplementation((body) =>
+        platform.fetch('plan', { method: 'POST', body: JSON.stringify(body) }),
+      );
+  }
   return {
     platform,
-    services: createServices(platform),
+    services,
     stored,
     secrets,
     alarms,

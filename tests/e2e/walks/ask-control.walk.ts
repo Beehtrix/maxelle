@@ -16,12 +16,22 @@ walk('what a phone with control asks for starts on the computer by itself', asyn
       consents: { ...assistant.consents, computerControl: true },
     };
     const app = await open({ workspace, cloud, screen: true });
-    // The phone has the synced key, so its own agent hears the wish first and passes it on.
-    cloud.routes['https://api.openai.com'] = app.model.url;
+    // The phone answers with the plan, so its own agent hears the wish first and passes it on.
+    const onPhone: string[] = [];
+    cloud.state.gateway = {
+      key: 'e2e',
+      request: async (_url, init) => {
+        onPhone.push(String(init!.body));
+        const content = '```maxelle-computer\n{"continue":true}\n```';
+        const last = {
+          choices: [{ delta: { content }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 50, completion_tokens: 5, gateway_cost: 0.5 },
+        };
+        return new Response(`data: ${JSON.stringify(last)}\n\ndata: [DONE]\n\n`);
+      },
+    };
     app.model.on((asked) => {
       if (!asked.last.includes('write XYZ')) return undefined;
-      if (asked.system.includes('answering on the phone'))
-        return { text: '```maxelle-computer\n{"continue":true}\n```' };
       return asked.system.includes('maxelle-control')
         ? {
             text: 'I will write it in Notes.\n```maxelle-control\n{"target":"computer","task":"Open Notes and write XYZ"}\n```',
@@ -77,6 +87,8 @@ walk('what a phone with control asks for starts on the computer by itself', asyn
       await page.getByText('XYZ is in Notes.').first().waitFor({ timeout: 25_000 });
       assert.match(JSON.stringify(started), /Open Notes and write XYZ/);
       assert.equal(started.length, 1);
+      assert.equal(onPhone.length, 2);
+      assert.match(onPhone[0]!, /answering on the phone/);
     } finally {
       await mobile.close();
     }

@@ -106,7 +106,7 @@ test('the account panel keeps the code and the deletion behind a panel of their 
   await press('Show sync code');
   expect(screen.getByText('AAAAA-BBBBB')).toBeTruthy();
   await press('Done');
-  expect(screen.getByRole('switch', { name: 'Sync API keys' })).toBeTruthy();
+  expect(screen.queryByText(/API key/)).toBeNull();
   await press('Delete the synced copy');
   await press('Keep it');
   expect(screen.queryByText('Delete the synced copy?')).toBeNull();

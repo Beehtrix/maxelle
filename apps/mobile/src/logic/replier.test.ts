@@ -1,27 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setAgentModel } from '@maxelle/core';
 import { say } from './chat.js';
 import { maxelleSays, type ChatRequest } from '../../../../packages/sync/models.js';
 import { Replier, type ReplierOptions } from './replier.js';
 import { createNearby } from './nearby.js';
 import type { PlacesPlatform } from './places.js';
 import { PhoneStore } from './store.js';
-import type { Options } from './provider.js';
 
 const events = (...data: unknown[]) =>
   data.map((entry) => `data: ${JSON.stringify(entry)}\n\n`).join('');
 const answer = (text: string) =>
-  new Response(
-    events(
-      { type: 'content_block_delta', delta: { type: 'text_delta', text } },
-      { type: 'message_stop' },
-    ),
-    { headers: { 'content-type': 'text/event-stream' } },
-  );
+  new Response(events({ part: { text } }, { end: { charged: 1 } }), {
+    headers: { 'content-type': 'text/event-stream' },
+  });
 
 async function phone(
-  fetch: Options['fetch'],
-  key: string | null = 'sk-test-key',
   plan?: ReplierOptions['plan'],
   handOver?: ReplierOptions['handOver'],
   cameBack?: ReplierOptions['cameBack'],
@@ -29,14 +23,8 @@ async function phone(
 ) {
   const store = new PhoneStore({ read: async () => null, write: async () => {} });
   await store.load();
-  await store.update((workspace) => ({
-    ...workspace,
-    settings: { ...workspace.settings, provider: 'anthropic', model: 'claude-opus-5-6' },
-  }));
   const replier = new Replier({
     store,
-    key: async () => key,
-    fetch,
     plan,
     planReady: () => !!plan,
     handOver,
@@ -57,8 +45,8 @@ async function phone(
 
 test('named agents answer one after another', async () => {
   const bodies: string[] = [];
-  const { replier, roomId, answering, messages } = await phone(async (_url, init) => {
-    bodies.push(String(init?.body));
+  const { replier, roomId, answering, messages } = await phone(async (body) => {
+    bodies.push(JSON.stringify(body));
     return answer(`Reply ${bodies.length}`);
   });
   await replier.answer(roomId, answering);
@@ -84,18 +72,28 @@ test('a failure keeps who is left, and asking again finishes', async () => {
   await replier.answer(roomId, answering);
   const trouble = replier.snapshot()[roomId]!.trouble!;
   assert.deepEqual(trouble.agentIds, ['niko']);
-  assert.equal(trouble.needsKey, false);
+  assert.equal(trouble.needsSetup, false);
   assert.equal(messages().length, 2);
   await replier.answer(roomId, trouble.agentIds);
   assert.equal(messages().at(-1)?.agentId, 'niko');
 });
 
-test('without a key nothing is sent', async () => {
-  const { replier, roomId, answering, messages } = await phone(async () => {
+test('without a plan, or with a model of the computer, nothing is sent', async () => {
+  const none = await phone();
+  assert.equal(none.replier.canAnswer(none.answering), false);
+  await none.replier.answer(none.roomId, none.answering);
+  assert.equal(none.replier.snapshot()[none.roomId]?.trouble?.needsSetup, true);
+  assert.equal(none.messages().length, 1);
+
+  const { store, replier, roomId, messages } = await phone(async () => {
     throw new Error('must not be called');
-  }, null);
-  await replier.answer(roomId, answering);
-  assert.equal(replier.snapshot()[roomId]?.trouble?.needsKey, true);
+  });
+  for (const provider of ['openai', 'gemini', 'codex-sdk', 'ollama', 'own-groq']) {
+    await store.update((now) => setAgentModel(now, 'mira', { provider, model: 'm' }));
+    assert.equal(replier.canAnswer(['mira']), false);
+    await replier.answer(roomId, ['mira']);
+    assert.match(replier.snapshot()[roomId]!.trouble!.text, /only the computer can answer/);
+  }
   assert.equal(messages().length, 1);
 });
 
@@ -103,9 +101,9 @@ test('stopping a reply saves nothing of it', async () => {
   let started: () => void;
   const waiting = new Promise<void>((resolve) => (started = resolve));
   const { replier, roomId, answering, messages } = await phone(
-    (_url, init) =>
+    (_body, signal) =>
       new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        signal?.addEventListener('abort', () => reject(new Error('aborted')));
         started();
       }),
   );
@@ -131,20 +129,10 @@ test('the plan answers without a key, and says itself what went wrong', async ()
       ),
     () => Response.json({ error: maxelleSays.credits }, { status: 402 }),
   ];
-  const { store, replier, roomId, answering, messages } = await phone(
-    async () => {
-      throw new Error('must not be called');
-    },
-    null,
-    async (body) => {
-      sent.push(body);
-      return answers.shift()!();
-    },
-  );
-  await store.update((workspace) => ({
-    ...workspace,
-    settings: { ...workspace.settings, provider: 'maxelle', model: 'auto' },
-  }));
+  const { replier, roomId, answering, messages } = await phone(async (body) => {
+    sent.push(body);
+    return answers.shift()!();
+  });
   await replier.answer(roomId, answering);
   assert.equal(messages()[1]!.text, 'Good day.');
   assert.equal(sent[0]!.model, 'auto');
@@ -158,21 +146,14 @@ test('what only the computer can do goes there, and nothing is said here', async
   const reply = () =>
     new Response(events({ part: { text: '```maxelle-computer\n```' } }, { end: { charged: 1 } }));
   const systems: string[] = [];
-  const { store, replier, roomId, answering, messages } = await phone(
-    async () => new Response(),
-    null,
+  const { replier, roomId, answering, messages } = await phone(
     async (body) => {
       systems.push(body.system ?? '');
       return reply();
     },
     async (...args) => void handed.push(args),
   );
-  assert.equal(await replier.canAnswer(answering), false);
-  await store.update((workspace) => ({
-    ...workspace,
-    settings: { ...workspace.settings, provider: 'maxelle', model: 'auto' },
-  }));
-  assert.equal(await replier.canAnswer(answering), true);
+  assert.equal(replier.canAnswer(answering), true);
   await replier.answer(roomId, answering, true);
   assert.deepEqual(handed, [[roomId, answering]]);
   assert.match(systems[0]!, /maxelle-computer/);
@@ -189,18 +170,16 @@ test('a team works on the phone alone, also when the app is put away in between'
   const bodies: string[] = [];
   let lost = 0;
   const { store, replier, roomId, messages } = await phone(
-    async (_url, init) => {
-      const body = String(init?.body);
-      bodies.push(body);
-      if (body.includes('Your part now: Costs')) {
+    async (body) => {
+      const text = JSON.stringify(body);
+      bodies.push(JSON.stringify(body));
+      if (text.includes('Your part now: Costs')) {
         if (!lost++) throw new TypeError('The connection was lost.');
         return answer('Niko: It costs 900.');
       }
-      if (body.includes('your turn as the lead')) return answer('Result: 900.');
+      if (text.includes('your turn as the lead')) return answer('Result: 900.');
       return answer(team('ask: Niko | Costs'));
     },
-    'sk-test-key',
-    undefined,
     undefined,
     async () => lost === 1,
   );
@@ -221,11 +200,11 @@ test('a team works on the phone alone, also when the app is put away in between'
 
 test('a failure pauses the team, and it goes on from the same part', async () => {
   let broken = true;
-  const { store, replier, roomId, messages } = await phone(async (_url, init) => {
-    const body = String(init?.body);
-    if (body.includes('Your part now'))
+  const { store, replier, roomId, messages } = await phone(async (body) => {
+    const text = JSON.stringify(body);
+    if (text.includes('Your part now'))
       return broken ? new Response('no', { status: 401 }) : answer('900.');
-    return answer(body.includes('your turn as the lead') ? 'Result.' : team('ask: Niko | Costs'));
+    return answer(text.includes('your turn as the lead') ? 'Result.' : team('ask: Niko | Costs'));
   });
   await replier.answer(roomId, ['mira']);
   const run = () => store.view.workspace.rooms[0]!.team!;
@@ -264,12 +243,10 @@ test('an agent looks around, tries again when nothing is there, and answers from
   const replies = [block('ramen for a late dinner'), block('ramen'), 'Ramen Bay is 100 m away.'];
   const bodies: string[] = [];
   const { store, replier, roomId, messages } = await phone(
-    async (_url, init) => {
-      bodies.push(String(init?.body));
+    async (body) => {
+      bodies.push(JSON.stringify(body));
       return answer(replies[bodies.length - 1]!);
     },
-    undefined,
-    undefined,
     undefined,
     undefined,
     nearby,

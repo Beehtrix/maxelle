@@ -2,11 +2,9 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { attachmentLimits, type Picked } from '../logic/attachments';
-import { isProvider, planQuota, providers } from '../logic/provider';
-import { useCloud, usePhone, useServices, useWorkspace } from '../services/context';
+import { useWorkspace } from '../services/context';
 import { Button, Notice, Round } from './controls';
 import { MenuRow } from './menu-row';
-import { ModelChoice } from './model-choice';
 import { pickFiles, pickPhotos, takePhoto } from './pick';
 import { Face } from './portrait';
 import type { Origin } from './origin';
@@ -40,15 +38,11 @@ export function AddMenu({
   onTeam: () => void;
   onClose: () => void;
 }) {
-  const services = useServices();
   const workspace = useWorkspace();
-  const { keys } = usePhone();
-  const models = useCloud().billing?.models;
   const router = useRouter();
   const { error, run } = useRun();
   const [page, setPage] = useState<keyof typeof titles>(start);
   const [refused, setRefused] = useState(false);
-  const { provider, model } = workspace.settings;
   const { ref: sheet, close } = useSheet(onClose);
 
   const take = (pick: () => Promise<Picked[] | undefined>) =>
@@ -86,21 +80,6 @@ export function AddMenu({
           />
           <MenuRow icon="camera" title="Camera" onPress={() => take(takePhoto)} />
           <MenuRow icon="note" title="Files" onPress={() => take(pickFiles)} />
-          <MenuRow
-            icon="settings"
-            title="Model"
-            next
-            note={
-              provider === planQuota.id && models
-                ? planQuota.label
-                : isProvider(provider) && keys.includes(provider)
-                  ? `${providers[provider].label}, ${model}`
-                  : keys.length || models
-                    ? 'None chosen'
-                    : 'No key on this phone'
-            }
-            onPress={() => setPage('model')}
-          />
           <MenuRow icon="user" title="Mention an agent" next onPress={() => setPage('agents')} />
           <MenuRow
             icon="chats"
@@ -121,14 +100,6 @@ export function AddMenu({
           />
           <MenuRow icon="calendar" title="Add to plan" onPress={() => go('/add')} />
         </>
-      ) : page === 'model' ? (
-        <ModelChoice
-          current={workspace.settings}
-          saved={keys}
-          onPlan={models ? () => void run(() => services.usePlan()) : undefined}
-          onChoose={(id, name) => void run(() => services.useProvider(id, name))}
-          onAddKey={() => go('/settings')}
-        />
       ) : (
         workspace.agents.map((agent) => (
           <Pressable

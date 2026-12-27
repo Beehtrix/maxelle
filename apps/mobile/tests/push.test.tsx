@@ -9,7 +9,7 @@ const signedInStatus = {
   state: 'on' as const,
   label: '',
   error: '',
-  keys: true,
+  keys: false as const,
   plan: 'basic' as const,
 };
 const signedIn = async () => {
@@ -104,7 +104,6 @@ describe('woken by a push', () => {
       };
       return {
         ticket: 't',
-        apiKeys: {},
         ...(known ? {} : { workspace: addMessage(workspace, 'r1', answer) }),
       } as never;
     });
