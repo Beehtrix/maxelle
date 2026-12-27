@@ -802,7 +802,7 @@ dialog:has(#agent-form) {
   margin-top: 4px;
   rotate: 225deg;
 }
-.model-now {
+.agent-model-now {
   flex: 1;
   overflow: hidden;
   color: var(--jx-ink-muted);

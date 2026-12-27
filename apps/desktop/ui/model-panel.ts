@@ -235,7 +235,7 @@ export function createModelPanel(ctx: ModelPanelContext) {
     const scrolled = part.querySelector('.model-options')?.scrollTop ?? 0;
     const chosen = !!part.querySelector('.model-option[aria-pressed="true"]');
     part.innerHTML = inner();
-    const now = root()?.querySelector('.model-now');
+    const now = root()?.querySelector('.agent-model-now');
     if (now) now.textContent = choiceLine();
     const search = part.querySelector<HTMLInputElement>('#model-search');
     if (search) search.value = query;
@@ -357,7 +357,7 @@ export function createModelPanel(ctx: ModelPanelContext) {
         save: async (choice) => void (draft = choice),
         form: true,
       };
-      return `<details id="model-panel"><summary id="model-toggle"><span>Model</span><span class="model-now">${e(choiceLine())}</span></summary>${chooser()}</details>`;
+      return `<details id="model-panel"><summary id="model-toggle"><span>Model</span><span class="agent-model-now">${e(choiceLine())}</span></summary>${chooser()}</details>`;
     },
     fill,
     chosen: () => draft,

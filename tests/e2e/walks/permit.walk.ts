@@ -3,6 +3,23 @@ import { assistantOf } from '../../../packages/core/index.js';
 import { faults } from '../harness/app.js';
 import { ready } from '../harness/seed.js';
 import { waitFor, walk } from '../harness/walk.js';
+import { openSettings } from './steps.js';
+
+walk('the row of the default model keeps its words clear of the button', async (open) => {
+  const { page } = await open({ workspace: ready() });
+  await openSettings(page);
+  await page
+    .getByRole('button', { name: /^Models?/ })
+    .first()
+    .click();
+  const button = page.getByRole('button', { name: /^Default model:/ });
+  const copy = page.locator('.set-row', { has: button }).locator('.set-copy');
+  await copy.waitFor();
+  const [words, action] = [(await copy.boundingBox())!, (await button.boundingBox())!];
+  assert.ok(words.x + words.width <= action.x || words.y + words.height <= action.y);
+  assert.equal(await copy.evaluate((node) => getComputedStyle(node).textAlign), 'start');
+  await page.screenshot({ path: '.build/scratch/default-model.png' });
+});
 
 walk('what is off is turned on in the chat, and the request goes on', async (open) => {
   const app = await open({ workspace: ready(), screen: true });
