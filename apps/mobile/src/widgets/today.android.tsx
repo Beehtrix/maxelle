@@ -22,7 +22,12 @@ function Today(props: TodayProps) {
   const next = events[0];
   const waiting = props.waiting || 0;
   const empty =
-    !events.length && !tasks.length && !waiting && !props.moreEvents && !props.moreTasks;
+    !events.length &&
+    !tasks.length &&
+    !waiting &&
+    !props.moreEvents &&
+    !props.moreTasks &&
+    !props.done;
   const picture = (name: string, side: number) =>
     props.art ? (
       <Image
@@ -84,9 +89,12 @@ function Today(props: TodayProps) {
         </Text>
       ) : null}
       {props.done ? (
-        <Row verticalAlignment="center" modifiers={[fillMaxWidth(), padding(0, 8, 0, 0)]}>
+        <Row
+          verticalAlignment="center"
+          modifiers={[fillMaxWidth(), padding(0, 8, 0, 0), openURL(props.done.url)]}
+        >
           {picture(props.done.shape, 24)}
-          <Text color={muted} maxLines={1} style={{ fontSize: 12 }}>
+          <Text color={muted} maxLines={2} style={{ fontSize: 12 }}>
             {'  ' + props.done.line}
           </Text>
         </Row>

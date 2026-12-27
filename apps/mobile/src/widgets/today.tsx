@@ -116,8 +116,9 @@ function Today(props: TodayProps, environment: WidgetEnvironment) {
 
   const small = family === 'systemSmall';
   const large = family === 'systemLarge';
-  const empty =
-    !events.length && !tasks.length && !waiting && !props.moreEvents && !props.moreTasks;
+  const free = !events.length && !tasks.length && !waiting && !props.moreEvents && !props.moreTasks;
+  const answer = props.done;
+  const empty = free && !answer;
   const picture = (name: string, size: number) =>
     props.art ? (
       <Image
@@ -230,6 +231,9 @@ function Today(props: TodayProps, environment: WidgetEnvironment) {
 
   const shownTasks = tasks.slice(0, large ? 5 : small ? (next ? 1 : 3) : next ? 2 : 4);
   const shownEvents = events.slice(0, large ? 3 : 1);
+  // A smaller widget has room for it only when little else is planned.
+  const showsAnswer =
+    large || free || (!small && !waiting && shownEvents.length + shownTasks.length < 2);
   const hiddenMore =
     (props.moreEvents || 0) +
     (props.moreTasks || 0) +
@@ -248,7 +252,19 @@ function Today(props: TodayProps, environment: WidgetEnvironment) {
       },
       'widget',
     ),
-    ...(small ? [widgetURL(waiting ? 'maxelle:///waiting' : next ? next.url : 'maxelle:///')] : []),
+    ...(small
+      ? [
+          widgetURL(
+            waiting
+              ? 'maxelle:///waiting'
+              : next
+                ? next.url
+                : free && answer
+                  ? answer.url
+                  : 'maxelle:///',
+          ),
+        ]
+      : []),
   ];
 
   if (props.old || empty)
@@ -302,15 +318,26 @@ function Today(props: TodayProps, environment: WidgetEnvironment) {
             </Text>,
           )
         : null}
-      {large && props.done ? (
-        <HStack spacing={8}>
-          {picture(props.done.shape, 28)}
-          <Text modifiers={[font({ textStyle: 'footnote' }), foregroundStyle(muted), lineLimit(2)]}>
-            {props.done.line}
-          </Text>
-          <Spacer />
-        </HStack>
-      ) : null}
+      {answer && showsAnswer
+        ? tappable(
+            answer.url,
+            answer.line,
+            <HStack spacing={8}>
+              {picture(answer.shape, 28)}
+              <Text
+                modifiers={[
+                  font({ textStyle: 'footnote' }),
+                  foregroundStyle(free ? ink : muted),
+                  lineLimit(free ? 4 : 2),
+                  privacySensitive(true),
+                ]}
+              >
+                {answer.line}
+              </Text>
+              <Spacer />
+            </HStack>,
+          )
+        : null}
     </VStack>
   );
 }

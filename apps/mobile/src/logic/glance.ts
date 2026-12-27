@@ -1,5 +1,7 @@
 import {
   agentShape,
+  listedRooms,
+  oneLine,
   openQuestions,
   updateTask,
   waitingCards,
@@ -24,7 +26,8 @@ export interface TodayProps {
   moreTasks: number;
   waiting: number;
   waitingLine: string;
-  done?: { line: string; shape: string };
+  /** The latest answer, or the latest part a team finished. */
+  done?: { line: string; shape: string; url: string };
   /** Past the days the app has written ahead. */
   old: boolean;
   canTick: boolean;
@@ -69,6 +72,7 @@ export const eventLimit = 3;
 export const taskLimit = 5;
 const daysAhead = 7;
 const titleLimit = 80;
+const answerLimit = 140;
 const dayMs = 24 * 60 * 60_000;
 /** iOS keeps a Live Activity running for eight hours. */
 export const followAheadMs = 8 * 60 * 60_000;
@@ -91,21 +95,48 @@ export const waitingLine = (count: number) =>
   !count ? '' : count === 1 ? '1 thing waits for your yes' : `${count} things wait for your yes`;
 
 function lastDone(workspace: Workspace, at: Date, hidden: boolean): TodayProps['done'] {
-  let found: { at: number; agentId: string; text: string; count: number } | undefined;
-  for (const { team, messages } of workspace.rooms) {
+  let found: { at: number; roomId: string; agentId: string; line: string } | undefined;
+  const listed = new Set(listedRooms(workspace).map(({ id }) => id));
+  for (const { id, team, messages } of workspace.rooms) {
+    const last = messages.at(-1);
+    const when = Date.parse(last?.createdAt ?? '');
+    if (!last || !when || (found && when <= found.at)) continue;
+    const clock = clockTime(new Date(when));
+    const name = (agentId: string) =>
+      workspace.agents.find((agent) => agent.id === agentId)?.name ?? 'An agent';
     const parts = team?.parts.filter((part) => part.state === 'done') ?? [];
     const part = parts.at(-1);
-    const when = Date.parse(messages.at(-1)?.createdAt ?? '');
-    if (part && when && (!found || when > found.at))
-      found = { at: when, agentId: part.agentId, text: part.text, count: parts.length };
+    const goes = team?.state === 'working' || team?.state === 'asked';
+    const answer =
+      !goes &&
+      listed.has(id) &&
+      last.role === 'assistant' &&
+      messages.some(({ role }) => role === 'user') &&
+      oneLine(last.text);
+    if (answer)
+      found = {
+        at: when,
+        roomId: id,
+        agentId: last.agentId,
+        line: hidden
+          ? `An answer came at ${clock}`
+          : short(`${name(last.agentId)}: ${answer}`, answerLimit),
+      };
+    else if (part)
+      found = {
+        at: when,
+        roomId: id,
+        agentId: part.agentId,
+        line: hidden
+          ? `${parts.length} ${parts.length === 1 ? 'part' : 'parts'} finished at ${clock}`
+          : short(`${name(part.agentId)} finished: ${part.text}`),
+      };
   }
   if (!found || at.getTime() - found.at > dayMs) return undefined;
-  const name = workspace.agents.find(({ id }) => id === found.agentId)?.name ?? 'An agent';
   return {
     shape: agentShape(found.agentId),
-    line: hidden
-      ? `${found.count} ${found.count === 1 ? 'part' : 'parts'} finished at ${clockTime(new Date(found.at))}`
-      : short(`${name} finished: ${found.text}`),
+    line: found.line,
+    url: link('chat/' + encodeURIComponent(found.roomId)),
   };
 }
 

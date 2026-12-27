@@ -124,7 +124,7 @@ export default function Settings() {
           <Card>
             <SwitchRow
               title="Show titles"
-              hint="Also decides what reminders show"
+              hint="Also the latest answer, and what reminders show"
               value={!hideTitles}
               onChange={(on) => void run(() => services.setHideTitles(!on))}
             />

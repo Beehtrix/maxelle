@@ -79,6 +79,32 @@ describe('what the Today widget is given', () => {
     expect(first!.props.waitingLine).toBe('');
   });
 
+  test('shows the latest answer for a day, and only its time when titles are hidden', () => {
+    let workspace = used();
+    const at = `${day(0)}T10:00:00`;
+    const agentIds = [workspace.agents[0]!.id];
+    const room = { id: 'trip', title: 'Trip', agentIds, createdAt: new Date(at).toISOString() };
+    const said = (role: 'user' | 'assistant', text: string) => ({
+      id: role,
+      role,
+      agentId: room.agentIds[0]!,
+      text,
+      createdAt: new Date(at).toISOString(),
+    });
+    const only = (...messages: ReturnType<typeof said>[]) =>
+      ({ ...workspace, rooms: [{ ...room, messages }] }) as Workspace;
+    const done = (state: Workspace, when = noon(), hidden = false) =>
+      todayTimeline(state, when, { ...options, hidden })[0]!.props.done;
+    workspace = only(said('user', 'Rome?'), said('assistant', '## Day one\n\n**The** old town.'));
+    expect(done(workspace)?.line).toMatch(/^\S+: Day one The old town\.$/);
+    expect(done(workspace)?.url).toBe('maxelle:///chat/' + encodeURIComponent(room.id));
+    expect(done(workspace, noon(), true)?.line).toBe('An answer came at 10:00');
+    expect(done(workspace, new Date(`${day(1)}T12:00`))).toBeUndefined();
+    // A greeting answers nothing.
+    expect(done(only(said('assistant', 'Hello.')))).toBeUndefined();
+    expect(done(only(said('assistant', 'Hello.'), said('user', 'Hi')))).toBeUndefined();
+  });
+
   test('ticks a task off only as it was drawn', () => {
     const workspace = planned();
     const task = workspace.tasks[0]!;
