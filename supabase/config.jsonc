@@ -48,6 +48,11 @@
       },
     },
     "external": {
+      // Only the sign-in of the iPhone app, which needs no secret.
+      "apple": {
+        "enabled": true,
+        "client_id": "ai.maxelle.app",
+      },
       "google": {
         "enabled": true,
         "client_id": "env(GOOGLE_WEB_CLIENT_ID)",
