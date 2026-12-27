@@ -196,7 +196,6 @@ describe('what Maxelle may use', () => {
       await press('Continue');
       await press('Skip');
       await press('Continue');
-      await press('Continue');
     }
     return phone;
   };

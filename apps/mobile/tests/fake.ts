@@ -9,6 +9,7 @@ import type { Alarm } from '../src/logic/reminders';
 export function fakePlatform({
   workspace,
   plan = false,
+  consent = plan,
   secrets: held = {},
   reply = 'Done.',
   calendar,
@@ -16,12 +17,15 @@ export function fakePlatform({
   workspace?: Workspace;
   /** The account has the models of a plan. */
   plan?: boolean;
+  /** The person already agreed that the phone sends to OpenAI or Anthropic. */
+  consent?: boolean;
   secrets?: Record<string, string>;
   reply?: string;
   calendar?: Platform['calendar'];
 } = {}) {
   const stored = new Map<string, string>();
   if (workspace) stored.set('workspace', JSON.stringify(workspace));
+  if (consent) stored.set('prefs', JSON.stringify({ aiAllowed: true }));
   const secrets = new Map(Object.entries(held));
   const alarms: Alarm[][] = [];
   const event = (data: unknown) => `data: ${JSON.stringify(data)}\n\n`;

@@ -44,6 +44,14 @@ function planParts(content: Turn['content']): ChatPart[] {
   );
 }
 
+/** Some shared texts point to credits or keys, which the phone does not offer. */
+const onPhone: Record<string, string> = {
+  [maxelleSays.plan]: 'This account has no models of a Maxelle plan.',
+  [maxelleSays.credits]: 'Your Maxelle plan has too little left for this.',
+  [maxelleSays.dayEach]: 'You reached today’s limit of your Maxelle plan. Try again tomorrow.',
+  [maxelleSays.dayAll]: 'Maxelle models reached today’s limit. Try again tomorrow.',
+};
+
 /** A reply from the models of the plan, through the person's Maxelle account. */
 export async function planReply(
   { model, system, messages }: Request,
@@ -51,7 +59,8 @@ export async function planReply(
   { signal, onText }: Options,
 ): Promise<string> {
   const known = new Set<unknown>(Object.values(maxelleSays));
-  const said = (error: unknown) => new Error(known.has(error) ? String(error) : maxelleSays.failed);
+  const said = (error: unknown) =>
+    new Error(known.has(error) ? (onPhone[String(error)] ?? String(error)) : maxelleSays.failed);
   let response: Response;
   try {
     response = await send(

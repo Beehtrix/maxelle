@@ -20,6 +20,7 @@ async function phone(
   handOver?: ReplierOptions['handOver'],
   cameBack?: ReplierOptions['cameBack'],
   nearby?: ReplierOptions['nearby'],
+  allowed: ReplierOptions['allowed'] = () => true,
 ) {
   const store = new PhoneStore({ read: async () => null, write: async () => {} });
   await store.load();
@@ -27,6 +28,7 @@ async function phone(
     store,
     plan,
     planReady: () => !!plan,
+    allowed,
     handOver,
     ...(cameBack ? { cameBack } : {}),
     ...(nearby ? { nearby } : {}),
@@ -138,7 +140,10 @@ test('the plan answers without a key, and says itself what went wrong', async ()
   assert.equal(sent[0]!.model, 'auto');
   assert.ok(sent[0]!.system);
   assert.equal(sent[0]!.thread.at(-1)!.role, 'user');
-  assert.equal(replier.snapshot()[roomId]!.trouble!.text, maxelleSays.credits);
+  assert.equal(
+    replier.snapshot()[roomId]!.trouble!.text,
+    'Your Maxelle plan has too little left for this.',
+  );
 });
 
 test('what only the computer can do goes there, and nothing is said here', async () => {
@@ -261,4 +266,73 @@ test('an agent looks around, tries again when nothing is there, and answers from
   assert.equal(shown.step === 'found' && shown.places[0]!.name, 'Ramen Bay');
   // Where the person is was part of that one reply only.
   assert.doesNotMatch(JSON.stringify(store.view.workspace), /48\.87/);
+});
+
+test('without the yes nothing is sent, and the yes starts what waited', async () => {
+  let yes = false;
+  let sent = 0;
+  const plan = async () => answer(`Reply ${++sent}`);
+  const { replier, roomId, answering, messages } = await phone(
+    plan,
+    undefined,
+    undefined,
+    undefined,
+    () => yes,
+  );
+  assert.equal(replier.canAnswer(answering), false);
+  await replier.answer(roomId, answering, true);
+  assert.equal(sent, 0);
+  assert.equal(messages().length, 1);
+  assert.deepEqual(replier.snapshot()[roomId], {
+    consent: { agentIds: answering, handsOver: true },
+  });
+  replier.decline(roomId);
+  assert.equal(replier.snapshot()[roomId]!.consent!.declined, true);
+  assert.equal(sent, 0);
+  yes = true;
+  replier.resume();
+  while (messages().length < 3) await new Promise((next) => setTimeout(next, 5));
+  assert.equal(sent, 2);
+});
+
+test('a yes taken back stops the next request', async () => {
+  let yes = true;
+  let sent = 0;
+  const { replier, roomId, answering, messages } = await phone(
+    async () => {
+      sent += 1;
+      yes = false;
+      return answer('Fine');
+    },
+    undefined,
+    undefined,
+    undefined,
+    () => yes,
+  );
+  await replier.answer(roomId, answering);
+  assert.equal(sent, 1);
+  assert.equal(messages().length, 2);
+  assert.deepEqual(replier.snapshot()[roomId]!.consent!.agentIds, ['niko']);
+});
+
+test('a team does not go on without the yes', async () => {
+  let yes = true;
+  let sent = 0;
+  const { store, replier, roomId } = await phone(
+    async () => {
+      sent += 1;
+      yes = false;
+      return answer(team('ask: Niko | Costs'));
+    },
+    undefined,
+    undefined,
+    undefined,
+    () => yes,
+  );
+  await replier.answer(roomId, ['mira']);
+  assert.equal(sent, 1);
+  assert.equal(store.view.workspace.rooms[0]!.team!.state, 'paused');
+  await replier.goOn(roomId);
+  assert.equal(sent, 1);
+  assert.equal(replier.snapshot()[roomId]!.consent!.team, true);
 });

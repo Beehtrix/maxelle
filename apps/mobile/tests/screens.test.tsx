@@ -65,7 +65,7 @@ describe('a phone in use', () => {
     const phone = fakePlatform({ plan: true, reply: 'It is on your list.' });
     await open(phone.services, '/settings');
     expect(screen.getByText('Plan quota')).toBeTruthy();
-    expect(screen.queryByText(/API key|OpenAI|Anthropic|Gemini/)).toBeNull();
+    expect(screen.queryByText(/API key|Gemini/)).toBeNull();
 
     await open(phone.services, '/chat/new');
     await fireEvent.changeText(screen.getByLabelText('Message'), 'Buy bread');

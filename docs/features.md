@@ -48,7 +48,7 @@
 
 <img src="media/phone.png" alt="The phone app: conversations in groups, a plan for Lisbon with a table, and the plan of the day" width="860">
 
-Scan a code from your computer and your conversations, plan, automations and agents are there. With a plan the phone answers by itself and hands over what only the computer can do. Without one, your computer answers. The phone holds no API keys. The app sells nothing and shows no ads.
+Scan a code from your computer and your conversations, plan, automations and agents are there. With a plan the phone answers by itself, after asking once whether your messages may go to OpenAI or Anthropic, and hands over what only the computer can do. Without one, your computer answers. The phone holds no API keys. The app sells nothing and shows no ads.
 
 - **Places near you.** Ask for somewhere to eat, and the iPhone looks around you and lists what it found, with the way there. The model that answers gets where you are for that one question. Nothing keeps it. On Android the map app opens instead.
 - **Your computer, live.** Let a phone see the browser or the whole screen, and control it if you want. On a Mac the whole screen comes as live video. Each is a switch of its own on the computer, off until you turn it on. A phone that may control can also start a task there: "open Notes and write this down" begins without a click at the computer. Buying, sending and deleting still ask.

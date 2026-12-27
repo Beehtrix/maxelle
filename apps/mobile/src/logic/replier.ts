@@ -40,9 +40,18 @@ export interface Trouble {
   /** Something in Settings has to change first. */
   needsSetup: boolean;
 }
+/** A question that waits for a yes before anything of it goes to OpenAI or Anthropic. */
+export interface Consent {
+  agentIds: string[];
+  handsOver: boolean;
+  team?: boolean;
+  /** The person said "Not now" and nobody else took the question. */
+  declined?: boolean;
+}
 export interface RoomReply {
   replying?: Replying[];
   trouble?: Trouble;
+  consent?: Consent;
 }
 
 export interface ReplierOptions {
@@ -50,6 +59,8 @@ export interface ReplierOptions {
   /** Sends a request to the models of the plan. */
   planReady?: () => boolean;
   plan?: ((body: ChatRequest, signal?: AbortSignal) => Promise<Response>) | undefined;
+  /** The person's yes. Without it nothing goes to the models. */
+  allowed: () => boolean;
   now?: () => Date;
   files?: FileStore;
   /** Passes the last question of a conversation to the computer. */
@@ -67,7 +78,8 @@ export interface ReplierOptions {
 const mostWriters = 3;
 const mostSearches = 3;
 const noPlan =
-  'This phone answers with the models of a Maxelle plan, and this account has none now. Your message is saved. Connect your computer in Settings, so it can answer.';
+  'This phone cannot answer with this account now. Your message is saved. Connect your computer in Settings, so it can answer.';
+const noConsent = 'Allow sending to OpenAI or Anthropic, so this phone can answer.';
 
 /** The phone answers with the plan. Any other model was chosen on a computer and stays there. */
 function phoneModel(workspace: Workspace, agentId: string, name: string) {
@@ -162,6 +174,9 @@ export class Replier {
   /** Lets a team go on here, also one that another device left. */
   async goOn(roomId: string): Promise<void> {
     if (this.teams.going(roomId)) return;
+    const lead = teamOf(this.options.store.view.workspace, roomId)?.lead;
+    if (lead && !this.options.allowed() && this.able([lead]))
+      return this.set(roomId, { consent: { agentIds: [lead], handsOver: false, team: true } });
     await this.options.store.update((now) => pauseTeam(now, roomId));
     await this.teams.goOn(roomId);
   }
@@ -198,8 +213,34 @@ export class Replier {
     this.stops.get(roomId)?.abort();
   }
 
-  /** Whether a model that was chosen for these agents can be used from this phone. */
+  stopAll(): void {
+    for (const roomId of this.stops.keys()) this.stop(roomId);
+  }
+
+  /** "Not now", when nobody else can take the question. */
+  decline(roomId: string, declined = true): void {
+    const consent = this.rooms[roomId]?.consent;
+    if (consent) this.set(roomId, { consent: { ...consent, declined } });
+  }
+
+  /** What waited for the yes starts by itself. */
+  resume(): void {
+    for (const [roomId, { consent }] of Object.entries(this.rooms)) {
+      if (!consent) continue;
+      this.set(roomId, {});
+      void (consent.team
+        ? this.goOn(roomId)
+        : this.answer(roomId, consent.agentIds, consent.handsOver));
+    }
+  }
+
+  /** Whether this phone may answer for these agents now. */
   canAnswer(agentIds: readonly string[]): boolean {
+    return this.options.allowed() && this.able(agentIds);
+  }
+
+  /** Whether a model that was chosen for these agents can be used from this phone. */
+  able(agentIds: readonly string[]): boolean {
     const { workspace } = this.options.store.view;
     if (!this.options.plan || !this.options.planReady?.()) return false;
     return agentIds.every((id) => {
@@ -211,6 +252,8 @@ export class Replier {
   /** Named agents answer one after another, so each sees what the previous one said. */
   async answer(roomId: string, agentIds: readonly string[], handsOver = false): Promise<void> {
     if (this.stops.has(roomId)) return;
+    if (!this.options.allowed() && this.able(agentIds))
+      return this.set(roomId, { consent: { agentIds: [...agentIds], handsOver } });
     const stop = new AbortController();
     this.stops.set(roomId, stop);
     const left = [...agentIds];
@@ -226,6 +269,7 @@ export class Replier {
       this.set(roomId, {});
     } catch (error) {
       const text = error instanceof Error ? error.message : 'The reply did not work.';
+      if (text === noConsent) return this.set(roomId, { consent: { agentIds: left, handsOver } });
       this.set(roomId, { trouble: { agentIds: left, text, needsSetup: text === noPlan } });
     } finally {
       this.stops.delete(roomId);
@@ -280,8 +324,11 @@ export class Replier {
     );
     const onText = (text: string) =>
       this.writing(roomId, { key: writer, agentId, draft: visibleDraft(text) });
-    const ask = (messages: Turn[]) =>
-      planReply({ model, ...context, messages }, plan, { signal, onText });
+    const ask = (messages: Turn[]) => {
+      // Asked again before each request: the yes can be taken back at any time.
+      if (!this.options.allowed()) throw new Error(noConsent);
+      return planReply({ model, ...context, messages }, plan, { signal, onText });
+    };
     let { messages } = context;
     let reply = await ask(messages);
     let looked: MessageNearby | undefined;

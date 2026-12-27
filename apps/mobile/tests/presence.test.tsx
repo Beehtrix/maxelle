@@ -152,12 +152,13 @@ test('with work in the cloud the sheet says that it costs hours', async () => {
   expect(screen.getByText(/This uses your cloud hours/)).toBeTruthy();
 });
 
-test('without a plan the advice names Premium', async () => {
+test('without a plan the advice offers nothing to buy', async () => {
   await start({ plan: 'basic' });
   await later(16_000);
   await fireEvent.press(screen.getByRole('button', { name: off }));
   await settle();
-  expect(screen.getByText(/which is part of Premium/)).toBeTruthy();
+  expect(screen.getByText('Turn on your computer.')).toBeTruthy();
+  expect(screen.queryByText(/Premium|Maxelle in the cloud/)).toBeNull();
 });
 
 test('a question for a computer that is off says so', async () => {

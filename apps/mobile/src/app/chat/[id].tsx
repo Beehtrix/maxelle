@@ -35,6 +35,7 @@ import { ActCard, ControlCard, QuestionCard } from '../../ui/act-card';
 import { Attached } from '../../ui/attached';
 import { ChatMenu, type ChatPage } from '../../ui/chat-menu';
 import { Composer } from '../../ui/composer';
+import { ConsentCard } from '../../ui/consent-card';
 import { Button, Card, Empty, Line, Notice, Round } from '../../ui/controls';
 import { FileRow } from '../../ui/file-row';
 import { useKeyboardOpen } from '../../ui/floating';
@@ -72,7 +73,7 @@ export default function Chat() {
 
   const room = workspace.rooms.find((entry) => entry.id === id);
   const fresh = id === 'new';
-  const { replying, trouble } = (room && replies[room.id]) || {};
+  const { replying, trouble, consent } = (room && replies[room.id]) || {};
   const agentOf = (agentId: string) => workspace.agents.find((entry) => entry.id === agentId);
   const members = room
     ? room.agentIds.flatMap((agentId) => agentOf(agentId) ?? [])
@@ -210,6 +211,7 @@ export default function Chat() {
             </View>
           ))}
           {room ? <Waiting room={room} /> : null}
+          {consent && room ? <ConsentCard roomId={room.id} declined={consent.declined} /> : null}
           {trouble && room ? (
             <View style={{ gap: 8, alignItems: 'flex-start' }}>
               <Notice text={trouble.text} />

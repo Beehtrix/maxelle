@@ -73,6 +73,7 @@ walk('what a phone with control asks for starts on the computer by itself', asyn
       await approveFromPhone(page, approval);
 
       await send('Open Notes and write XYZ');
+      await page.getByRole('button', { name: 'Allow' }).click();
       await waitFor(() => controls().length === 1, 'The computer did not offer to do it.');
       await new Promise((next) => setTimeout(next, 1500));
       assert.deepEqual([started.length, controls()[0]!.state], [0, 'asked']);

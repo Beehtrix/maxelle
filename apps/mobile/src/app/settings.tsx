@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { MonthTiles } from '../ui/month-tiles';
 import { ApprovalPanel } from '../ui/approval-panel';
@@ -8,8 +7,7 @@ import { useMeetingBot } from '../ui/use-meeting-bot';
 import { usePhone, useCloud, useServices, useWorkspace } from '../services/context';
 import { Button, Card, Line, Notice, Row, SwitchRow } from '../ui/controls';
 import { PermissionList } from '../ui/permission-list';
-import { fromPress, type Origin } from '../ui/origin';
-import { PlanBadge, PremiumSheet, usePlan } from '../ui/plan';
+import { PlanBadge, usePlan } from '../ui/plan';
 import { Screen } from '../ui/screen';
 import { planQuota } from '../logic/provider';
 import { SyncPanel } from '../ui/sync-panel';
@@ -21,7 +19,7 @@ import { useRun } from '../ui/use-run';
 export default function Settings() {
   const services = useServices();
   const workspace = useWorkspace();
-  const { hideTitles, notifyAnswers, notifyWaiting, followWork } = usePhone();
+  const { hideTitles, notifyAnswers, notifyWaiting, followWork, aiAllowed } = usePhone();
   const { error, run } = useRun();
   const router = useRouter();
   const mayWatch = useMayWatch();
@@ -29,7 +27,6 @@ export default function Settings() {
   const plan = usePlan();
   const models = useCloud().billing?.models;
   const now = useNow();
-  const [offer, setOffer] = useState<{ origin?: Origin | undefined }>();
 
   return (
     <Screen back title="Settings">
@@ -48,7 +45,7 @@ export default function Settings() {
       {meetingBot ? (
         <Button label="Join a meeting" kind="secondary" onPress={() => router.push('/meeting')} />
       ) : null}
-      {mayWatch ? (
+      {mayWatch && plan !== 'basic' ? (
         <Button label="Cloud computer" kind="secondary" onPress={() => router.push('/computer')} />
       ) : null}
       <Card>
@@ -60,15 +57,7 @@ export default function Settings() {
             <PlanBadge plan={plan} />
           </View>
         </View>
-        {plan === 'basic' ? (
-          <Button
-            label="See Premium"
-            kind="secondary"
-            onPress={(event) => fromPress(event, (origin) => setOffer({ origin }))}
-          />
-        ) : null}
       </Card>
-      {offer ? <PremiumSheet origin={offer.origin} onClose={() => setOffer(undefined)} /> : null}
       <MonthTiles />
       <UsageTiles workspace={workspace} now={now} />
       <T kind="label" accessibilityRole="header">
@@ -80,9 +69,20 @@ export default function Settings() {
           hint={
             models
               ? 'This phone answers with the models of your Maxelle plan. What needs another model or your files goes to your computer.'
-              : 'Your messages go to your connected computer. With Premium this phone answers by itself.'
+              : 'Your messages go to your connected computer.'
           }
         />
+        {models || aiAllowed ? (
+          <>
+            <Line />
+            <SwitchRow
+              title="Send to OpenAI or Anthropic"
+              hint="Needed for this phone to answer with your plan"
+              value={aiAllowed}
+              onChange={(on) => void run(() => services.allowAi(on))}
+            />
+          </>
+        ) : null}
       </Card>
       <T kind="label" accessibilityRole="header">
         Notifications

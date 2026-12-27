@@ -145,6 +145,8 @@ export interface PhoneState {
   stepsDismissed: boolean;
   /** Where the person wants the agents to work, chosen in the introduction. */
   works: Works;
+  /** The person agreed that what this phone answers goes to OpenAI or Anthropic. */
+  aiAllowed: boolean;
   /** Computers that let this phone approve. */
   approvers: Device[];
   notifyAnswers: boolean;
@@ -209,6 +211,7 @@ export function createServices(platform: Platform) {
     missing: missingPermits,
     plan: (body, signal) => account.models(body, signal),
     planReady: () => !!view.billing?.models,
+    allowed: () => state.aiAllowed,
     handOver: toComputer,
     device: phoneId,
     cameBack,
@@ -241,6 +244,7 @@ export function createServices(platform: Platform) {
     hideTitles: false,
     stepsDismissed: false,
     works: 'computer',
+    aiAllowed: false,
     approvers: [],
     notifyAnswers: false,
     notifyWaiting: false,
@@ -266,6 +270,7 @@ export function createServices(platform: Platform) {
       hideTitles,
       stepsDismissed,
       works,
+      aiAllowed,
       notifyAnswers,
       notifyWaiting,
       followWork,
@@ -276,6 +281,7 @@ export function createServices(platform: Platform) {
         hideTitles,
         stepsDismissed,
         works,
+        aiAllowed,
         notifyAnswers,
         notifyWaiting,
         followWork,
@@ -401,7 +407,8 @@ export function createServices(platform: Platform) {
         return replier.goOn(roomId);
       return toComputer(roomId, [team.team.lead]);
     }
-    const ready = replier.canAnswer(agentIds);
+    // Without the yes, the replier asks for it instead of answering.
+    const ready = replier.able(agentIds);
     if (here || (ready && state.works === 'phone') || last?.files?.length)
       return replier.answer(roomId, agentIds);
     const only = sync.view.state === 'on' && last && forComputer(store.view.workspace, last);
@@ -685,6 +692,7 @@ export function createServices(platform: Platform) {
       hideTitles: prefs.hideTitles === true,
       stepsDismissed: prefs.stepsDismissed === true,
       works: prefs.works === 'phone' ? 'phone' : 'computer',
+      aiAllowed: prefs.aiAllowed === true,
       notifyAnswers: prefs.notifyAnswers === true,
       notifyWaiting: prefs.notifyWaiting === true,
       followWork: prefs.followWork !== false,
@@ -945,6 +953,22 @@ export function createServices(platform: Platform) {
     /** The conversation on the screen, or nothing. */
     view(roomId: string): void {
       viewing = roomId;
+    },
+    async allowAi(aiAllowed: boolean): Promise<void> {
+      await savePrefs({ aiAllowed });
+      publish({ aiAllowed });
+      if (aiAllowed) replier.resume();
+      else replier.stopAll();
+    },
+    /** "Not now": the computer takes the question where it can. */
+    async declineAi(roomId: string): Promise<void> {
+      const consent = replier.snapshot()[roomId]?.consent;
+      if (!consent) return;
+      const room = store.view.workspace.rooms.find(({ id }) => id === roomId);
+      // Files never leave this phone.
+      if (sync.view.state !== 'on' || room?.messages.at(-1)?.files?.length)
+        return replier.decline(roomId);
+      await toComputer(roomId, consent.agentIds);
     },
     async setWorks(works: Works): Promise<void> {
       await savePrefs({ works });

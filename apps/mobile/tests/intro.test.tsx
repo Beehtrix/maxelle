@@ -32,7 +32,7 @@ function withSync() {
 
 /** Stands in for the account service: signing in ends in the given state. */
 function fakeCloud(services: Services, signedIn: () => Promise<unknown>) {
-  let view = { state: 'off', label: '', error: '', syncing: false, last: '' };
+  let view = { state: 'off', label: '', error: '', syncing: false, last: '', plan: 'basic' };
   const listeners = new Set<() => void>();
   jest.spyOn(services.cloud, 'snapshot').mockImplementation(() => view as never);
   jest.spyOn(services.cloud, 'subscribe').mockImplementation((listener) => {
@@ -52,7 +52,7 @@ describe('a new phone', () => {
     await open(phone.services);
     expect(title('Meet Maxelle')).toBeTruthy();
     await press('Get started');
-    expect(screen.getByText('Step 1 of 6')).toBeTruthy();
+    expect(screen.getByText('Step 1 of 5')).toBeTruthy();
     await press('Use only this phone');
     expect(title('What is your name?')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
@@ -60,11 +60,9 @@ describe('a new phone', () => {
     await press('Continue');
     await press('Skip');
     expect(title('How Maxelle thinks')).toBeTruthy();
-    await press('Continue');
-    expect(screen.getByRole('radio', { name: /^On my computer, Basic/ })).toBeChecked();
     expect(screen.queryByLabelText(/API key/)).toBeNull();
     await press('Continue');
-    expect(screen.getByText('Step 6 of 6')).toBeTruthy();
+    expect(screen.getByText('Step 5 of 5')).toBeTruthy();
     await press('Next');
     expect(title('You are ready, Sam')).toBeTruthy();
     await press('Go to Home');
@@ -98,23 +96,16 @@ describe('a new phone', () => {
   };
   const radio = (name: RegExp) => screen.getByRole('radio', { name });
 
-  test('shows what Premium is when the cloud computer is chosen, and keeps the free choice', async () => {
-    await open(fakePlatform().services);
+  test('offers only the places the account has', async () => {
+    await open(fakePlatform({ plan: true }).services);
     await toChoice();
-    await fireEvent.press(radio(/^On their own cloud computer, Premium/));
-    await settle();
-    for (const point of premium.points) expect(screen.getByText(point)).toBeTruthy();
-    expect(screen.getByText(premium.soon)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /buy|subscribe|upgrade/i })).toBeNull();
-    await press('Got it');
-    expect(radio(/^On my computer/)).toBeChecked();
-    expect(screen.getByText('You can turn this on when Premium opens.')).toBeTruthy();
-    await press('Continue');
-    expect(title('What Maxelle may use')).toBeTruthy();
+    expect(radio(/^Only on this phone/)).toBeTruthy();
+    expect(radio(/^On their own cloud computer/)).toBeTruthy();
+    expect(screen.queryByText(premium.price, { exact: false })).toBeNull();
   });
 
   test('remembers that the phone was chosen, and starts with a message on Home', async () => {
-    const phone = fakePlatform();
+    const phone = fakePlatform({ plan: true });
     await open(phone.services);
     await toChoice();
     await fireEvent.press(radio(/^Only on this phone/));
@@ -196,7 +187,7 @@ describe('a new phone', () => {
     await press('Get started');
     await press('Continue with Google');
     expect(title('How Maxelle thinks')).toBeTruthy();
-    expect(screen.getByText('Step 2 of 4')).toBeTruthy();
+    expect(screen.getByText('Step 2 of 3')).toBeTruthy();
   });
 });
 
@@ -295,6 +286,7 @@ describe('first steps on Home', () => {
       hideTitles: true,
       stepsDismissed: true,
       works: 'computer',
+      aiAllowed: false,
       notifyAnswers: false,
       notifyWaiting: false,
       followWork: true,
@@ -303,38 +295,28 @@ describe('first steps on Home', () => {
   });
 });
 
-describe('Premium on the phone', () => {
-  const offers = () => screen.queryByRole('button', { name: /See Premium|computer off, Premium/ });
+describe('no price on the phone', () => {
+  const sold = /See Premium|Premium opens|With Premium|part of Premium|\$\d|a month/;
 
-  test.each([
-    ['/settings', 'See Premium'],
-    ['/automations', 'Run them with your computer off, Premium'],
-  ])('is offered quietly on %s and can be closed', async (path, name) => {
+  test.each(['/settings', '/automations', '/'])('%s shows none without a plan', async (path) => {
     await open(fakePlatform({ workspace: sample() }).services, path);
-    await press(name);
-    expect(screen.getByText(premium.title)).toBeTruthy();
-    await press('Got it');
-    expect(screen.queryByText(premium.title)).toBeNull();
+    expect(screen.queryByText(sold)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Premium|buy|subscribe|upgrade/i })).toBeNull();
+    if (path === '/settings') expect(screen.getByText('Basic')).toBeTruthy();
   });
 
-  test.each(['/settings', '/automations'])(
-    'is not offered on %s to someone who has it',
-    async (path) => {
-      const phone = fakePlatform({ workspace: sample() });
-      const view = {
-        state: 'off',
-        label: '',
-        error: '',
-        syncing: false,
-        last: '',
-        plan: 'premium',
-      };
-      jest.spyOn(phone.services.cloud, 'snapshot').mockImplementation(() => view as never);
-      await open(phone.services, path);
-      expect(offers()).toBeNull();
-      if (path === '/settings') expect(screen.getByText('Premium')).toBeTruthy();
-    },
-  );
+  test('the introduction skips the choice of a place without a plan', async () => {
+    await open(fakePlatform().services);
+    await press('Get started');
+    await press('Use only this phone');
+    await fireEvent.changeText(screen.getByLabelText('Name'), 'Sam');
+    await press('Continue');
+    await press('Skip');
+    expect(screen.queryByText(sold)).toBeNull();
+    expect(screen.queryByText(/Maxelle plan|cloud computer/)).toBeNull();
+    await press('Continue');
+    expect(title('What Maxelle may use')).toBeTruthy();
+  });
 });
 
 describe('the tab bar', () => {

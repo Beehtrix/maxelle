@@ -81,11 +81,13 @@ export function ComputersSheet({ onClose }: { onClose: () => void }) {
             onSee={state === 'on' ? see(`/watch/${encodeURIComponent(id)}`) : undefined}
           />
         ))}
-        <Row
-          icon="cloud"
-          title="Maxelle in the cloud"
-          note={(work?.on ? 'Work in the cloud is on' : 'Work in the cloud is off') + used}
-        />
+        {hours || work?.on ? (
+          <Row
+            icon="cloud"
+            title="Maxelle in the cloud"
+            note={(work?.on ? 'Work in the cloud is on' : 'Work in the cloud is off') + used}
+          />
+        ) : null}
         {hours ? (
           <Row
             icon="computer"

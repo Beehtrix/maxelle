@@ -120,7 +120,7 @@ export function advice(all: ComputerState, cloudWork: boolean, plan: Plan): stri
     return 'Maxelle in the cloud takes what needs a computer. This uses your cloud hours.';
   return computerHours[plan]
     ? 'Turn on your computer, or turn on work in the cloud in Settings.'
-    : 'Turn on your computer, or turn on work in the cloud, which is part of Premium.';
+    : 'Turn on your computer.';
 }
 
 /** The line under a question that waits, once no computer can take it. */

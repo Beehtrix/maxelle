@@ -10,7 +10,7 @@ import {
   needsIntro,
   type IntroStep,
 } from '../logic/onboarding';
-import { useServices, useWorkspace } from '../services/context';
+import { useCloud, useServices, useWorkspace } from '../services/context';
 import { Button, Round } from '../ui/controls';
 import { DotArt } from '../ui/dot-art';
 import { useReducedMotion } from '../ui/frame';
@@ -41,8 +41,11 @@ export default function Intro() {
   const [name, setName] = useState<string>();
   const [about, setAbout] = useState<string>();
   const { place } = at;
-  const number = asked.indexOf(place as IntroStep) + 1;
-  const order: Place[] = ['welcome', ...asked, 'done'];
+  const { billing, plan } = useCloud();
+  // Without a plan there is one place to work, so nothing to choose.
+  const steps = asked.filter((step) => step !== 'where' || billing?.models || plan !== 'basic');
+  const number = steps.indexOf(place as IntroStep) + 1;
+  const order: Place[] = ['welcome', ...steps, 'done'];
 
   const forward = (list: Place[] = order) =>
     setAt({ place: list[list.indexOf(place) + 1] ?? 'done', back: false });
@@ -82,13 +85,13 @@ export default function Intro() {
         <View style={styles.progress}>
           {number ? (
             <>
-              <T kind="small">{`Step ${number} of ${asked.length}`}</T>
+              <T kind="small">{`Step ${number} of ${steps.length}`}</T>
               <View
                 style={styles.bars}
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
-                {asked.map((step, index) => (
+                {steps.map((step, index) => (
                   <View key={step} style={[styles.bar, index < number && styles.passed]} />
                 ))}
               </View>

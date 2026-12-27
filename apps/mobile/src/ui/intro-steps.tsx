@@ -10,14 +10,14 @@ import {
   type Text,
 } from 'react-native';
 import type { Provider } from '../../../../packages/sync/auth';
-import { planNames, premium, type Plan } from '../../../../packages/sync/plan';
+import { planNames, type Plan } from '../../../../packages/sync/plan';
 import type { Works } from '../logic/onboarding';
 import { useCloud, useServices } from '../services/context';
 import { Button, Field, Notice } from './controls';
 import { DotArt } from './dot-art';
 import { PermissionList } from './permission-list';
 import { PixelPortrait } from './pixel-portrait';
-import { PlanBadge, PremiumSheet, usePlan } from './plan';
+import { PlanBadge, usePlan } from './plan';
 import { SignIn } from './sign-in';
 import { EnterCode } from './sync-panel';
 import { T } from './text';
@@ -277,11 +277,16 @@ export function AboutStep({
 }
 
 export function HowStep({ onDone }: { onDone: () => void }) {
+  const models = useCloud().billing?.models;
   return (
     <Step
       art={<DotArt drawing="link" />}
       title="How Maxelle thinks"
-      lead="This phone answers you at once, with the models of a Maxelle plan. Without one, and for work that needs your files or apps, your computer or a cloud computer answers."
+      lead={
+        models
+          ? 'This phone answers you at once, with the models of your Maxelle plan. Work that needs your files or apps goes to your computer.'
+          : 'Your computer answers what you write here, also when it needs your files or apps.'
+      }
       actions={<Button label="Continue" onPress={onDone} />}
     />
   );
@@ -291,8 +296,7 @@ export function WhereStep({ onDone }: { onDone: () => void }) {
   const services = useServices();
   const plan = usePlan();
   const [choice, setChoice] = useState<Works | 'cloud'>(() => services.phone.snapshot().works);
-  const [offer, setOffer] = useState(false);
-  const [looked, setLooked] = useState(false);
+  const models = useCloud().billing?.models;
   const { error, run } = useRun();
   // With the three choices a shorter phone has no room for a drawing.
   const tall = useWindowDimensions().height >= 800;
@@ -317,41 +321,30 @@ export function WhereStep({ onDone }: { onDone: () => void }) {
         <Choice
           title="On my computer"
           plan="basic"
-          text="Free. With a plan, chats are answered here at once."
+          text={models ? 'With your plan, chats are answered here at once.' : 'It does the work.'}
           chosen={choice === 'computer'}
           onPress={() => setChoice('computer')}
         />
-        <Choice
-          title="On their own cloud computer"
-          plan="premium"
-          text={
-            owned
-              ? 'Works while your computer is off.'
-              : looked
-                ? 'You can turn this on when Premium opens.'
-                : `Works while your computer is off. ${premium.price}, not open yet.`
-          }
-          chosen={choice === 'cloud'}
-          onPress={() => (owned ? setChoice('cloud') : setOffer(true))}
-        />
-        <Choice
-          title="Only on this phone"
-          plan="basic"
-          text="With the plan quota. Without it your computer answers."
-          chosen={choice === 'phone'}
-          onPress={() => setChoice('phone')}
-        />
+        {owned ? (
+          <Choice
+            title="On their own cloud computer"
+            plan="premium"
+            text="Works while your computer is off."
+            chosen={choice === 'cloud'}
+            onPress={() => setChoice('cloud')}
+          />
+        ) : null}
+        {models ? (
+          <Choice
+            title="Only on this phone"
+            plan="basic"
+            text="With the plan quota. Without it your computer answers."
+            chosen={choice === 'phone'}
+            onPress={() => setChoice('phone')}
+          />
+        ) : null}
       </View>
       <Notice text={error} />
-      {offer ? (
-        <PremiumSheet
-          onClose={() => {
-            setOffer(false);
-            setLooked(true);
-            setChoice('computer');
-          }}
-        />
-      ) : null}
     </Step>
   );
 }
