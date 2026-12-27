@@ -56,6 +56,7 @@ test('offers the same from a row in Chats, also to a screen reader', async () =>
     'Pin',
     'Mute',
     'Add an agent',
+    'Move to group',
     'Delete',
   ]);
   await act(async () =>

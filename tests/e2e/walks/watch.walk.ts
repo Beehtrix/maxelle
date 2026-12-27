@@ -5,7 +5,7 @@ import { fakeCloud } from '../harness/cloud.js';
 import { openPhoneWeb } from '../harness/phone-web.js';
 import { ready } from '../harness/seed.js';
 import { waitFor, walk } from '../harness/walk.js';
-import { addPhone, openSettings, signIn, synced } from './steps.js';
+import { addPhone, approveFromPhone, openSettings, signIn, synced } from './steps.js';
 
 const phoneOnly = ['region', 'label-content-name-mismatch'];
 const pictures = process.env.PICTURES ?? '.build/scratch/watch';
@@ -24,9 +24,7 @@ walk('a phone sees and uses the screen of the computer once it is allowed there'
       const { page } = mobile;
       await page.getByRole('button', { name: 'Close' }).click();
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      await page.getByRole('textbox', { name: 'Code from your computer' }).fill(approval);
-      await page.getByRole('button', { name: 'Use this code' }).click();
-      await page.getByText('This phone can approve what waits there.').waitFor();
+      await approveFromPhone(page, approval);
       await page.goBack();
 
       await page.getByRole('button', { name: /^Your computer is connected/ }).click();

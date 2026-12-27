@@ -65,3 +65,15 @@ export async function addPhone(page: Page): Promise<{ code: string; approval: st
   await dialog.getByRole('button', { name: 'Close' }).click();
   return { code, approval };
 }
+
+/** Types the approval code in the camera of the phone, which a browser may not give. */
+export async function approveFromPhone(page: Page, approval: string): Promise<void> {
+  await page.getByRole('button', { name: 'Scan to approve' }).click();
+  const instead = page.getByRole('button', { name: 'Type it instead' });
+  const field = page.getByRole('textbox', { name: 'Code from your computer' });
+  await instead.or(field).first().waitFor();
+  if (await instead.isVisible()) await instead.click();
+  await field.fill(approval);
+  await page.getByRole('button', { name: 'Use this code' }).click();
+  await page.getByRole('button', { name: /^Remove / }).waitFor();
+}

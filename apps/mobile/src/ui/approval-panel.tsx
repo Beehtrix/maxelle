@@ -1,31 +1,54 @@
-import { approvalKey } from '@maxelle/core';
+import { approvalKey, type Device } from '@maxelle/core';
 import { useCameraPermissions } from 'expo-camera';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useCloud, usePhone, useServices } from '../services/context';
-import { Button, Field, Line, Notice, Row } from './controls';
-import { KnowMore, type Point } from './know-more';
+import { Button, Notice, Row } from './controls';
 import { Scanner } from './scanner';
+import { Sheet, useSheet } from './sheet';
+import { T } from './text';
 import { useRun } from './use-run';
 
 /** Which computers let this phone answer what waits there. */
 export function ApprovalPanel() {
-  const { removeApproval } = useServices();
+  const { addApproval, removeApproval } = useServices();
   const { approvers } = usePhone();
   const { state } = useCloud();
   const { error, run } = useRun();
+  const [removing, setRemoving] = useState<Device>();
+  const sheet = useSheet(() => setRemoving(undefined));
+  const [scan, setScan] = useState<{ blocked: string }>();
+  const [, allowCamera] = useCameraPermissions();
   return (
     <>
-      {approvers.map(({ id, name }) => (
-        <Row key={id} title={name} hint="This phone can approve what waits there.">
+      {approvers.map((computer) => (
+        <View key={computer.id} style={styles.computer}>
+          <T kind="item" numberOfLines={1} style={{ flex: 1 }}>
+            {computer.name}
+          </T>
           <Button
-            label="Stop"
+            label="Remove"
+            name={`Remove ${computer.name}`}
             kind="ghost"
-            hint={`Stop approving for ${name}`}
-            onPress={() => void run(() => removeApproval(id))}
+            onPress={() => setRemoving(computer)}
           />
-        </Row>
+        </View>
       ))}
-      {state === 'on' ? null : (
+      {state === 'on' ? (
+        <>
+          {approvers.length ? null : <T kind="note">No computers yet.</T>}
+          <Button
+            label="Scan to approve"
+            kind="secondary"
+            onPress={() =>
+              void run(async () => {
+                const { granted } = await allowCamera();
+                setScan({ blocked: granted ? '' : 'Maxelle may not use the camera.' });
+              })
+            }
+          />
+        </>
+      ) : (
         <Row
           title="Sync comes first"
           hint={
@@ -35,97 +58,41 @@ export function ApprovalPanel() {
           }
         />
       )}
-      {state === 'on' ? <AddComputer more={approvers.length > 0} /> : null}
       <Notice text={error} />
-    </>
-  );
-}
-
-const steps: Point[] = [
-  {
-    icon: 'computer',
-    title: 'On your computer',
-    text: 'Open Settings, Account and sync, and look for Use Maxelle on your phone.',
-  },
-  {
-    icon: 'key',
-    title: 'If it asks for a sync code',
-    text: 'Choose Show sync code in the settings of this phone and type it on the computer.',
-  },
-  {
-    icon: 'camera',
-    title: 'Add a phone',
-    text: 'Choose Add a phone on the computer, then Scan to approve here, and scan what it shows.',
-  },
-];
-
-function AddComputer({ more }: { more: boolean }) {
-  const { addApproval } = useServices();
-  const { error, run } = useRun();
-  const [code, setCode] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const [problem, setProblem] = useState('');
-  const [, allowCamera] = useCameraPermissions();
-  return (
-    <>
-      <Row
-        title={more ? 'Another computer' : 'Off'}
-        hint="Scan a code from your computer to approve from here."
-      />
-      <KnowMore about="Approve from this phone" icon="computer" points={steps} />
-      <Button
-        label="Scan to approve"
-        kind="secondary"
-        onPress={() =>
-          void run(async () => {
-            setProblem('');
-            if (!(await allowCamera()).granted)
-              throw new Error(
-                'Maxelle may not use the camera. Allow it in the settings of your phone, or paste the code.',
-              );
-            setScanning(true);
-          })
-        }
-      />
-      {scanning ? (
+      {scan ? (
         <Scanner
           title="Scan to approve"
           where="On your computer, open Settings, Account and sync, and choose Add a phone."
+          blocked={scan.blocked}
+          typing={{ label: 'Code from your computer', enter: addApproval }}
           read={(data) => (approvalKey(data) ? data : undefined)}
-          onClose={() => setScanning(false)}
-          onError={() => {
-            setScanning(false);
-            setProblem('The camera did not start. Paste the code instead.');
-          }}
+          onClose={() => setScan(undefined)}
           onCode={(scanned) => {
-            setScanning(false);
+            setScan(undefined);
             void run(() => addApproval(scanned));
           }}
         />
       ) : null}
-      <Field
-        label="Code from your computer"
-        value={code}
-        onChangeText={setCode}
-        autoCapitalize="none"
-        autoCorrect={false}
-        secureTextEntry
-      />
-      {code.trim() ? (
-        <>
-          <Line />
+      {removing ? (
+        <Sheet ref={sheet.ref} onClose={() => setRemoving(undefined)}>
+          <T kind="heading" accessibilityRole="header" numberOfLines={1}>
+            Remove this computer?
+          </T>
+          <T kind="note">This phone can no longer approve for {removing.name}.</T>
           <Button
-            label="Use this code"
-            onPress={() =>
-              void run(async () => {
-                await addApproval(code);
-                setCode('');
-              })
-            }
+            label="Remove computer"
+            onPress={() => {
+              sheet.close();
+              void run(() => removeApproval(removing.id));
+            }}
           />
-        </>
+          <Button label="Keep it" kind="ghost" onPress={sheet.close} />
+        </Sheet>
       ) : null}
-      <Notice text={problem || error} />
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  computer: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+});

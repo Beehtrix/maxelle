@@ -211,8 +211,4 @@ test('settings keep the long explanations behind Know more', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await settle();
   expect(screen.queryByText(terms)).toBeNull();
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Know more: Approve from this phone' }));
-  await settle();
-  expect(screen.getByText(/Choose Add a phone on the computer/)).toBeTruthy();
 });

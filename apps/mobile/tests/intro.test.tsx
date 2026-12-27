@@ -285,6 +285,7 @@ describe('first steps on Home', () => {
       notifyAnswers: false,
       notifyWaiting: false,
       followWork: true,
+      foldedGroups: [],
     });
   });
 });

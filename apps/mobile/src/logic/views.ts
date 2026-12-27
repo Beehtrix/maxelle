@@ -49,6 +49,8 @@ export interface ChatRow {
   preview: string;
   at: string;
   unread: boolean;
+  pinned: boolean;
+  groupId: string;
 }
 
 const lastAt = (room: Room) => room.messages.at(-1)?.createdAt ?? room.createdAt;
@@ -75,8 +77,25 @@ export function chatRows(workspace: Workspace, search = ''): ChatRow[] {
         preview: last ? `${author}: ${oneLine(messageTitle(last))}` : 'Nothing said yet',
         at: lastAt(room),
         unread: unreadCount(room) > 0,
+        pinned: !!room.pinned,
+        groupId: room.groupId ?? '',
       };
     });
+}
+
+/** The order of the desktop: pinned, then each group, then the rest. */
+export function chatSections(workspace: Workspace) {
+  const rows = chatRows(workspace);
+  const loose = rows.filter((row) => !row.pinned);
+  return {
+    pinned: rows.filter((row) => row.pinned),
+    groups: (workspace.roomGroups ?? []).map(({ id, name }) => ({
+      id,
+      name,
+      rows: loose.filter((row) => row.groupId === id),
+    })),
+    rest: loose.filter((row) => !row.groupId),
+  };
 }
 
 export interface NextUp {
