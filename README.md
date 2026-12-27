@@ -27,6 +27,7 @@
 - **Writes the reply.** It reads the thread and prepares the mail. You read all of it, then you send it.
 - **Learns your routines.** Groceries every Thursday? It asks once if you want the list ready next time. Say no and it leaves it.
 - **Runs a team.** Give Maxelle something bigger and it splits the work between agents. They work at the same time where they can and ask each other when something is missing. Maxelle checks what comes back and hands you one result.
+- **Comes along on your phone.** Conversations, plan and documents in your pocket. Ask for a cafe nearby, or watch your computer from the sofa and take over with a tap.
 - **Works beside you.** Documents and spreadsheets you edit together, notes from meetings, voice, automations, and a browser it can use while you watch.
 
 <table>
@@ -56,11 +57,17 @@
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/media/phone.png" alt="The phone app: conversations in groups, a plan for Lisbon with a table, and the plan of the day" width="860">
+</p>
+
+<p align="center"><sub>The phone app. It is not in the stores yet.</sub></p>
+
 [Everything it can do](docs/features.md), including what is not ready yet.
 
 ## Get Maxelle
 
-The first installers come with the first release. Until then the download links lead nowhere, and you can [build it yourself](CONTRIBUTING.md#build-the-desktop-app).
+Installers come with every [release](https://github.com/WebEferen/maxelle/releases). If there is none for your system yet, you can [build it yourself](CONTRIBUTING.md#build-the-desktop-app).
 
 |                        | Where to get it                                             | What you need                                              |
 | ---------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
@@ -73,7 +80,7 @@ The first installers come with the first release. Until then the download links 
 2. **Choose who answers.** Sign in with ChatGPT or the Claude Console, paste an OpenAI or Gemini key, use the models of your Maxelle plan, or use a free model on your own computer with [Ollama](https://ollama.com).
 3. **Say something.** _“Dentist on Friday at nine, and I still owe Ola the photos.”_ One lands in your calendar, the other on your list.
 
-Everything else is optional. You can turn on learning, connections and control of your browser later, one by one. The Mac and Windows apps tell you about a new version and install it when you agree.
+Everything else is optional. You can turn on learning, connections and control of your apps later, one by one. When you ask for something that needs a permission, Maxelle asks for it right there in the chat and goes on once you agree. The Mac and Windows apps tell you about a new version and install it when you agree.
 
 ## You hold the leash
 

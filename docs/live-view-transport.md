@@ -1,6 +1,8 @@
 # Live view of the person's own computer: how the pictures travel
 
-The first version sends about one sealed picture a second over the account's Supabase Realtime channel, which needed nothing new on either side. At most 170 kB a second is about 0.6 GB an hour, sent once more to each listening device, and it counts against the traffic of the Supabase plan. What follows is the comparison for a faster view, which is not decided. The phone and the computer already agree on who may watch and for what (`packages/core/live.ts`, `packages/runtime/approvals.ts`), and the session on the computer (`packages/control/live.ts`) talks to any transport that can carry the messages of the cloud computer's viewer.
+**Decided on December 27, 2026: it stays on Supabase Realtime.** The whole screen of a Mac now travels there as H.264 video, sealed with a key from the pairing. That is about 160,000 messages and 0.8 GB for an hour of moving picture, an estimate, so more people need a larger Supabase plan. The comparison below is kept for the day that is not enough.
+
+The first version sent about one sealed picture a second over the same channel. The phone and the computer already agree on who may watch and for what (`packages/core/live.ts`, `packages/runtime/approvals.ts`), and the session on the computer (`packages/control/live.ts`) talks to any transport that can carry the messages of the cloud computer's viewer.
 
 Figures assume about 1 GB per hour of watching (JPEG frames for a phone screen, 3 to 5 a second). That is an estimate, not a measurement. Prices are list prices for Frankfurt read in December 2026.
 
@@ -13,7 +15,7 @@ Figures assume about 1 GB per hour of watching (JPEG frames for a phone screen, 
 | What else it needs        | A TURN account, short-lived TURN credentials from our service, a way to swap offers | A place where two connections meet: they can land on different instances, so Redis or similar | A relay in the sandbox program                                |
 | Who can use it            | Everybody                                                                           | Everybody                                                                                     | Paid plans only, and it uses their cloud computer hours       |
 
-## Recommendation
+## If it has to change
 
 WebRTC with TURN, carrying the frames on a data channel. It costs next to nothing and the service cannot read the screen without us having to get encryption right ourselves.
 

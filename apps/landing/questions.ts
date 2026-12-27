@@ -13,7 +13,7 @@ export const questions: readonly Question[] = [
   {
     ask: 'Where does my data go?',
     answer:
-      'Your workspace is stored on your computer and your routines are recognized there. If you choose a cloud model, the messages of that conversation go to its provider. With a local model from Ollama, replies are written on your machine.',
+      'Your workspace is stored on your computer and your routines are recognized there. If you choose a cloud model, the messages of that conversation go to its provider. With a local model from Ollama, replies are written on your machine. Your phone sends where you are only when you ask for something nearby, for that one answer.',
   },
   {
     ask: 'Which AI models can I use?',
@@ -23,7 +23,7 @@ export const questions: readonly Question[] = [
   {
     ask: 'Can it act without asking me?',
     answer:
-      'It never starts a task in your browser or apps on its own, unless you set up an automation for it. You watch each step and can stop it. It asks before it buys, sends or deletes something, and it does not type passwords.',
+      'It never starts a task in your browser or apps on its own. You press Start, set up an automation, or ask from a phone you allowed to control the computer. When a permission is missing, it asks in the chat. You watch each step and can stop it. It asks before it buys, sends or deletes something, and it does not type passwords.',
   },
   {
     ask: 'Can several agents work on one thing?',
@@ -34,6 +34,11 @@ export const questions: readonly Question[] = [
     ask: 'Does my computer have to stay on?',
     answer:
       'For work on your own files and apps, yes. Premium and Ultimate add a computer in the cloud with its own browser. You can also let your agents answer your phone from the cloud while your computer is off. That is off until you turn it on, and while it works our server can read what it needs for it.',
+  },
+  {
+    ask: 'What can I do from my phone?',
+    answer:
+      'Carry on your conversations, plan and documents, ask for places near you, and approve what waits on your computer. You can also watch your computer live and take over, once you allow that phone at the computer. The app for iPhone and Android is not in the stores yet.',
   },
   {
     ask: 'What does it connect to?',

@@ -14,7 +14,7 @@
 
 **When it is about a document.** Drop in a PDF, a photo, a Word or Excel file, or paste a picture, and ask about it. Ask for a document and you get a PDF, Markdown, text or CSV file in the conversation, with a preview and a way to open it on your computer.
 
-**When you write something longer.** Ask for a Word document and it grows as a small page in the conversation. Click it and it opens next to the chat, where you and the agent can both edit it. Changes made by the agent are marked, and you keep or undo them. The Documents page holds everything with its earlier versions. A document started there keeps its conversation with it, so it does not appear in Conversations. Pages follow the look of the app, and Print view shows them as they will be printed. You can let chosen agents or all of them read a document in other conversations too, and an answer that used it shows which part. One New document button makes a Word document, a spreadsheet, a presentation, a canvas, a web page or a Markdown text, and Open a file also takes PowerPoint files and says what it left out. Ask an agent for slides or a poster and it grows as a card the same way. Export saves slides as PowerPoint, PDF or PNG, a canvas as PDF, PNG or SVG, and text as PDF or the file itself. A web page has a live preview that cannot reach the app or the internet, and its scripts run only when you turn them on (on a Mac). Documents stay on the computer they were made on and are not synced yet. Before an agent reads a document, you can make a copy with personal data hidden: numbers, e-mail addresses and dates of birth are found on your computer, and the list of real values stays there. Names, companies and addresses you mark yourself, or a model you can download (343 MB) finds most of them on your computer. Setup and Settings also download small language models into Ollama, if you have it. No such search finds everything, so read the copy through.
+**When you write something longer.** Ask for a Word document and it grows as a small page in the conversation. Click it and it opens next to the chat, where you and the agent can both edit it. Changes made by the agent are marked, and you keep or undo them. The Documents page holds everything with its earlier versions. A document started there keeps its conversation with it, so it does not appear in Conversations. Pages follow the look of the app, and Print view shows them as they will be printed. You can let chosen agents or all of them read a document in other conversations too, and an answer that used it shows which part. One New document button makes a Word document, a spreadsheet, a presentation, a canvas, a web page or a Markdown text, and Open a file also takes PowerPoint files and says what it left out. Ask an agent for slides or a poster and it grows as a card the same way. Export saves slides as PowerPoint, PDF or PNG, a canvas as PDF, PNG or SVG, and text as PDF or the file itself. A web page has a live preview that cannot reach the app or the internet, and its scripts run only when you turn them on (on a Mac). Documents stay on the computer they were made on. Premium and Ultimate sync them to your other devices, encrypted with your code. Before an agent reads a document, you can make a copy with personal data hidden: numbers, e-mail addresses and dates of birth are found on your computer, and the list of real values stays there. Names, companies and addresses you mark yourself, or a model you can download (343 MB) finds most of them on your computer. Setup and Settings also download small language models into Ollama, if you have it. No such search finds everything, so read the copy through.
 
 **When you need something from an old chat.** Write `#` and the name of a chat. The agent gets a short chat whole. In a long one it looks on your computer for what you ask about, can look again by person, date or kind (a decision, a file, a link), and links the messages its answer rests on so you can open them. It reads parts of a very long chat, not all of it, and a question worded very differently from what was written can miss.
 
@@ -23,6 +23,8 @@
 **When you want to know why.** Open "Thought for 12 s" under a reply to read the reasoning, where the provider shows it. A new version of a file shows the lines that changed. Activity keeps a log of every file, tool, change and permission, and it stays on your computer.
 
 **When it lives on a website or in another app.** An agent offers to do it. You press **Start**, watch each step and can stop it at any moment. Before it buys, sends or deletes anything, it asks.
+
+**When a permission is missing.** Ask for something that needs one, and a box in the conversation turns it on: your apps, the browser, notifications or the microphone, and on the phone also your location and calendars. The agent then goes on with what you asked. What belongs to the computer can be allowed only at the computer.
 
 ## In the app
 
@@ -33,7 +35,7 @@
 - **A list for longer work.** An agent keeps its steps in one card in the conversation: done, now and next. It is kept after a restart, and any step can become a task of yours.
 - **Calendar and tasks.** Fill them in by hand or by asking. Reminders follow a meeting when it moves.
 - **Your other calendars.** Turn on Apple Calendar (on a Mac) or your main Google Calendar, and their events show in Maxelle and on your phone, to read. Each event says where else it goes, and changes follow. Google asks you its own question before it takes a change from the computer. The phone adds events to its own calendars by itself, also with the computer off.
-- **Automations.** A question answered on a schedule while the app is open.
+- **Automations.** A question answered on a schedule while the app is open. With Premium or Ultimate you can move one to the cloud, and it runs with the computer off.
 - **Memory.** Agents save lasting preferences. You see each note and can undo it.
 - **What Maxelle knows.** A sphere you can turn, with a ray for every habit, note, person and time it learned. Open one to see where it came from, correct it or make Maxelle forget it.
 - **How far it may go.** Maxelle learns from your answers whether to only tell you or to get things ready first. You can set that yourself for each kind of help. Either way, a change waits for your click.
@@ -44,10 +46,18 @@
 
 ## On the phone
 
-<img src="media/phone.png" alt="The phone app: the sphere of what Maxelle knows, a conversation with a formatted answer, and the plan of the day" width="860">
+<img src="media/phone.png" alt="The phone app: conversations in groups, a plan for Lisbon with a table, and the plan of the day" width="860">
 
-Scan a code from your computer and your conversations, plan, automations and agents are there. Without a key on the phone, your computer answers. A file an agent made can be fetched from the computer and opened. With a plan that syncs documents you can read them there, share them, and ask your computer to change one. Chats show what an answer was based on and the task list an agent keeps. The app sells nothing and shows no ads.
+Scan a code from your computer and your conversations, plan, automations and agents are there. With a key or a plan the phone answers by itself and hands over what only the computer can do. Without one, your computer answers. The app sells nothing and shows no ads.
+
+- **Places near you.** Ask for somewhere to eat, and the iPhone looks around you and lists what it found, with the way there. The model that answers gets where you are for that one question. Nothing keeps it. On Android the map app opens instead.
+- **Your computer, live.** Let a phone see the browser or the whole screen, and control it if you want. On a Mac the whole screen comes as live video. Each is a switch of its own on the computer, off until you turn it on. A phone that may control can also start a task there: "open Notes and write this down" begins without a click at the computer. Buying, sending and deleting still ask.
+- **Approvals.** A mail, a change or a question that waits on the computer can be answered from a phone you added there.
+- **Documents.** Make, read and edit them offline, and export them. With Premium they are the same on every device.
+- **Dictation.** Speech becomes text on the phone.
+- **Reminders at a place.** Name a place on the iPhone and get reminded when you arrive. Where it is stays on the phone.
+- **Widgets.** Your day on the home screen, and on the iPhone the work of your agents on the lock screen.
 
 ## Not ready yet
 
-The phone app in the stores, automations while your computer is off, computer control on Linux, and rescheduling with other people.
+The phone app in the stores, the Premium and Ultimate plans, computer control on Linux, and rescheduling with other people.
