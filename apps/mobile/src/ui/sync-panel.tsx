@@ -112,7 +112,7 @@ export function SyncPanel() {
         {problem}
       </>
     );
-  if (cloud.state === 'signing-in') return <Row title="Finish signing in in your browser" />;
+  if (cloud.state === 'signing-in') return <Row title="Finish signing in" />;
 
   const minutes = cloud.last ? Math.floor((now.getTime() - Date.parse(cloud.last)) / 60_000) : 0;
   const on = cloud.state === 'on';

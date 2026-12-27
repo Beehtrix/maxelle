@@ -1,3 +1,4 @@
+import { apple } from './apple';
 import { calendar } from './calendar';
 import { getRandomBytes } from 'expo-crypto';
 import { fetch } from 'expo/fetch';
@@ -28,6 +29,7 @@ export const platform: Platform = {
     const result = await WebBrowser.openAuthSessionAsync(url, redirectUri);
     return result.type === 'success' ? result.url : undefined;
   },
+  apple,
   random: (size) => getRandomBytes(size),
   fetch: (url, init) => fetch(url, init as Parameters<typeof fetch>[1]),
   socket: (url) => new WebSocket(url),

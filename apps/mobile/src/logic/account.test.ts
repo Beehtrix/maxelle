@@ -57,11 +57,13 @@ function phone(sql: Sql, emailSignIn = true) {
   const seen: { url: string; body: string }[] = [];
   const auth = fakeAuth();
   let works: object | undefined;
+  const apple = { answer: (nonce: string): string | undefined => 'ola:' + nonce };
   const account = createAccount({
     emailSignIn,
     redirectUri: 'maxelle://sign-in',
     ...store,
     random: (size) => randomBytes(size),
+    apple: async (nonce) => apple.answer(nonce),
     async authorize(url) {
       return 'maxelle://sign-in?' + auth.consent(url, 'ola').toString();
     },
@@ -86,7 +88,7 @@ function phone(sql: Sql, emailSignIn = true) {
       return json(await synchronizeAccount(sql, user, input));
     },
   });
-  return { account, store, seen, auth };
+  return { account, store, seen, auth, apple };
 }
 
 test('a code from an email signs the phone in, after a wrong one and not too often', async () => {
@@ -107,6 +109,21 @@ test('a code from an email signs the phone in, after a wrong one and not too oft
   assert.deepEqual([signed.state, signed.mail, signed.error], ['on', undefined, '']);
   await account.step('leave');
   assert.equal(auth.sessionsOf('ola'), 0);
+  await db.close();
+});
+
+test('Apple signs the phone in with a token made for this one attempt', async () => {
+  const { db, sql } = await service();
+  const { account, auth, apple, seen } = phone(sql);
+  apple.answer = () => undefined;
+  assert.deepEqual([(await account.step('apple')).state, seen.length], ['off', 0]);
+  apple.answer = () => 'ola:of-another-attempt';
+  await assert.rejects(account.step('apple'), /Signing in with Apple did not work/);
+  assert.equal((await account.status()).state, 'off');
+  apple.answer = (nonce) => 'ola:' + nonce;
+  const signed = await account.step('apple');
+  assert.deepEqual([signed.state, signed.error], ['on', '']);
+  assert.equal(auth.sessionsOf('ola'), 1);
   await db.close();
 });
 

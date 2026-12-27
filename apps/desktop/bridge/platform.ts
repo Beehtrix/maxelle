@@ -291,6 +291,8 @@ export interface CloudAccount {
   device?: Device;
 }
 export type CloudStep =
+  /** Only on an iPhone. */
+  | 'apple'
   | 'google'
   | 'github'
   | 'cancel'

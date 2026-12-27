@@ -130,6 +130,17 @@ export const exchangeCode = async (send: Send, code: string, verifier: string): 
     ),
   );
 
+/** For the sign-in of the phone's system. The service checks that the token names this nonce. */
+export const exchangeApple = async (send: Send, token: string, nonce: string): Promise<Tokens> =>
+  tokensOf(
+    await post(
+      send,
+      '/token?grant_type=id_token',
+      { provider: 'apple', id_token: token, nonce },
+      'Signing in with Apple did not work. Try again.',
+    ),
+  );
+
 /**
  * A refresh token works once. Sending the one before again returns the live session, so a crash
  * before the new one was saved costs nothing.

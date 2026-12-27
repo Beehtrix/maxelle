@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { codeLength, type Provider } from '../../../../packages/sync/auth';
 import { useCloud, useServices } from '../services/context';
+import { AppleButton } from './apple-button';
 import { Button, Field } from './controls';
 import { T } from './text';
 
-/** Google, GitHub and, while a mail server works, a code by email. */
+/** Apple on an iPhone, Google, GitHub and, while a mail server works, a code by email. */
 export function SignIn({
   disabled = false,
   onProvider,
   run,
 }: {
   disabled?: boolean;
-  onProvider: (provider: Provider) => void;
+  onProvider: (provider: Provider | 'apple') => void;
   run: (action: () => Promise<unknown>) => Promise<void>;
 }) {
   const services = useServices();
@@ -21,7 +22,14 @@ export function SignIn({
   if (mail) return <CodeFromEmail key={mail.email} {...mail} run={run} />;
   return (
     <>
-      {/* iOS: native Sign in with Apple goes here, above the other two. */}
+      {services.appleSignIn ? (
+        <>
+          <AppleButton disabled={disabled} onPress={() => onProvider('apple')} />
+          <T kind="note" style={{ textAlign: 'center' }}>
+            Do you use Maxelle on a computer? Sign in here the way you do there.
+          </T>
+        </>
+      ) : null}
       <Button
         label="Continue with Google"
         disabled={disabled}

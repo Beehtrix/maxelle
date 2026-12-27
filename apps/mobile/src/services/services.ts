@@ -123,6 +123,7 @@ export interface Platform {
   access: { notifications(): Promise<Access>; microphone(): Promise<Access> };
   glance: Glance;
   authorize: AccountOptions['authorize'];
+  apple?: AccountOptions['apple'];
   random: AccountOptions['random'];
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   files: FileStore;
@@ -172,6 +173,7 @@ export function createServices(platform: Platform) {
     secrets: platform.secrets,
     storage: platform.storage,
     authorize: platform.authorize,
+    apple: platform.apple,
     random: platform.random,
     request: platform.fetch,
     emailSignIn: platform.emailSignIn,
@@ -897,6 +899,7 @@ export function createServices(platform: Platform) {
     remindersAvailable: platform.notifier.available,
     syncAvailable: platform.syncAvailable,
     emailSignIn: platform.emailSignIn ?? emailSignIn,
+    appleSignIn: !!platform.apple,
 
     /** Answers with the models of the Maxelle plan. */
     async usePlan(): Promise<void> {

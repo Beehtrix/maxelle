@@ -102,7 +102,7 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
     if (synced && !arrived.current) onDone();
   }, [synced]);
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: Provider | 'apple') => {
     setBusy(true);
     setCancelled(false);
     await run(async () => {
@@ -179,7 +179,7 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
       />
       {cloud.state === 'signing-in' ? (
         <T kind="note" style={{ textAlign: 'center' }}>
-          Finish signing in in your browser.
+          Finish signing in.
         </T>
       ) : null}
       <Notice

@@ -1,9 +1,11 @@
 import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { nextRunOn, parseWorkspace, reminders, type Workspace } from '@maxelle/core';
 import {
   authorizeUrl,
   codeOf,
   emailOf,
+  exchangeApple,
   exchangeCode,
   renew,
   resendMs,
@@ -59,6 +61,8 @@ export interface AccountOptions {
   storage: Storage;
   /** Shows the sign-in page. Gives the address it came back to, or nothing when closed. */
   authorize(url: string, redirectUri: string): Promise<string | undefined>;
+  /** Sign in with Apple, on an iPhone. Gives a token that names the nonce, or nothing when closed. */
+  apple?: ((nonce: string) => Promise<string | undefined>) | undefined;
   random(size: number): Uint8Array;
   request: (url: string, init: RequestInit) => Promise<Response>;
   emailSignIn?: boolean;
@@ -491,6 +495,21 @@ export function createAccount(options: AccountOptions) {
     });
   }
 
+  function signInWithApple(): Promise<void> {
+    return attempting(async () => {
+      if (!options.apple) throw new AccountError(400, 'Sign in with Apple works on an iPhone.');
+      const nonce = base64url(options.random(32));
+      mail = undefined;
+      signingIn = true;
+      try {
+        const token = await options.apple(bytesToHex(sha256(new TextEncoder().encode(nonce))));
+        if (token) await welcome(await exchangeApple(send, token, nonce));
+      } finally {
+        signingIn = false;
+      }
+    });
+  }
+
   /** Emails a code. The same address again is a resend, which has to wait a minute. */
   async function email(typed: string): Promise<AccountStatus> {
     needEmail();
@@ -586,9 +605,19 @@ export function createAccount(options: AccountOptions) {
     email,
     otp,
     async step(
-      step: 'google' | 'github' | 'cancel' | 'leave' | 'erase' | 'delete' | 'work-on' | 'work-off',
+      step:
+        | 'apple'
+        | 'google'
+        | 'github'
+        | 'cancel'
+        | 'leave'
+        | 'erase'
+        | 'delete'
+        | 'work-on'
+        | 'work-off',
     ): Promise<AccountStatus> {
-      if (step === 'google' || step === 'github') await signIn(step);
+      if (step === 'apple') await signInWithApple();
+      else if (step === 'google' || step === 'github') await signIn(step);
       else if (step === 'cancel') {
         mail = undefined;
         error = '';

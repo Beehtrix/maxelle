@@ -138,6 +138,17 @@ describe('a new phone', () => {
     expect(title('What is your name?')).toBeTruthy();
   });
 
+  test('offers Apple where the phone has it, and only there', async () => {
+    const apple = jest.fn(async () => undefined);
+    const { platform } = fakePlatform();
+    await open(createServices({ ...platform, syncAvailable: true, apple }));
+    await press('Get started');
+    expect(screen.getByText(/Sign in here the way you do there/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('apple-sign-in'));
+    expect(apple).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Signing in was cancelled/)).toBeTruthy();
+  });
+
   test('shows no trace of email while that sign-in is off', async () => {
     await open(withSync().services);
     await press('Get started');

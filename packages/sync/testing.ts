@@ -121,6 +121,13 @@ export function fakeAuth() {
           'over_email_send_rate_limit',
           'For security purposes, you can only request this after 42 seconds.',
         );
+      if (path === '/token' && url.searchParams.get('grant_type') === 'id_token') {
+        const [user, nonce] = String(body.id_token).split(':');
+        const digest = createHash('sha256').update(String(body.nonce)).digest('hex');
+        return body.provider === 'apple' && nonce === digest
+          ? open(user!)
+          : refuse(400, 'bad_id_token');
+      }
       if (path === '/otp') {
         if (body.create_user !== true) return refuse(422, 'otp_disabled');
         if (auth.mailBroken)
