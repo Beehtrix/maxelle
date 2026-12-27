@@ -117,6 +117,8 @@ export function createNearby(platform: PlacesPlatform) {
       return () => void listeners.delete(listener);
     },
     look,
+    /** Without asking the system. */
+    allowed: async () => (await allowed(false).catch(() => 'off')) === 'on',
     forAgent,
     /** What an agent found shows under its answer without another search. */
     keep: (id: string, places: NearbyPlace[]) => set(id, { step: 'found', places }),

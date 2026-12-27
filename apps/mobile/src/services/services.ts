@@ -27,6 +27,9 @@ import {
   createRoom,
   inviteAgents,
   newId,
+  markGoes,
+  setPermit,
+  type AskedPermit,
 } from '@maxelle/core';
 import { forComputer } from '../logic/named';
 import { arrived, type Note } from '../logic/notes';
@@ -206,6 +209,7 @@ export function createServices(platform: Platform) {
   const replier = new Replier({
     store,
     nearby,
+    missing: missingPermits,
     key,
     plan: account.models,
     planReady: () => !!view.billing?.models,
@@ -453,6 +457,47 @@ export function createServices(platform: Platform) {
       );
     }
     await toComputer(roomId, agentIds);
+  }
+  async function missingPermits(): Promise<AskedPermit[]> {
+    const states = await Promise.all(
+      (['notifications', 'calendar', 'microphone'] as const).map(async (id) => {
+        const known = permissions.find((entry) => entry.id === id);
+        return known && (await known.read().catch(() => 'on')) !== 'on' ? [id] : [];
+      }),
+    );
+    return states.flat();
+  }
+  /** Once it is on, the agent goes on with what it needed it for. */
+  async function answerPermit(roomId: string, messageId: string, on: boolean): Promise<void> {
+    const messages = store.view.workspace.rooms.find(({ id }) => id === roomId)?.messages ?? [];
+    const message = messages.find(({ id }) => id === messageId);
+    if (message?.permit?.state !== 'asked') return;
+    const permit = { ...message.permit, state: on ? ('on' as const) : ('declined' as const) };
+    await store.update((next) => setPermit(next, roomId, messageId, permit));
+    // A plan is saved already, and its reminders come by themselves now.
+    if (on && !message.plan && messages.at(-1) === message)
+      await replier.answer(roomId, [message.agentId], sync.view.state === 'on');
+    if (on && permit.kind === 'calendar') await sendEvents(roomId, messageId);
+  }
+  /** Events planned for the request that needed the calendar go to it. */
+  async function sendEvents(roomId: string, since: string): Promise<void> {
+    if (!copies) return;
+    await copies.run();
+    const [service] = copies.snapshot().writes;
+    const messages = store.view.workspace.rooms.find(({ id }) => id === roomId)?.messages ?? [];
+    const events = messages
+      .slice(messages.findIndex(({ id }) => id === since))
+      .flatMap(({ plan }) => (plan?.state === 'added' ? plan.refs : []))
+      .filter(({ kind }) => kind === 'event');
+    if (!service || !events.length) return;
+    for (const { id } of events) copies.made(id);
+    await store.update((state) =>
+      events.reduce(
+        (next, { id }) => markGoes(next, id, { [service]: true }, new Date().toISOString()),
+        state,
+      ),
+    );
+    await copies.run();
   }
   async function stopTeam(roomId: string): Promise<void> {
     if (replier.teams.going(roomId)) return replier.stop(roomId);
@@ -753,6 +798,7 @@ export function createServices(platform: Platform) {
     replier,
     fetcher,
     answer,
+    answerPermit,
     stopTeam,
     goOnTeam: (roomId: string) => {
       glance.sent(roomId);

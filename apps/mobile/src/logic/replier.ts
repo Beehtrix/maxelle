@@ -3,17 +3,21 @@ import {
   callTeam,
   canBeAsked,
   extractNearby,
+  extractPermit,
   extractTeam,
   finishPart,
   modelFor,
   nearbyResults,
   newId,
   pauseTeam,
+  remindsInVain,
+  setPermit,
   teamInstruction,
   teamOf,
   teamTurnInstruction,
   teamTurnMessage,
   TeamWork,
+  type AskedPermit,
   type MessageNearby,
   type TeamPart,
   type Workspace,
@@ -65,6 +69,8 @@ export interface ReplierOptions {
   device?: () => string;
   /** The map around this phone. */
   nearby?: NearbySearch;
+  /** Permissions an agent may ask for that are missing here. */
+  missing?: () => Promise<AskedPermit[]>;
   /** Resolves with true when a reply was lost because the app was put away, once it is back. */
   cameBack?: (since: number) => Promise<boolean>;
   handOver?: ((roomId: string, agentIds: readonly string[]) => Promise<void>) | undefined;
@@ -285,6 +291,7 @@ export class Replier {
             next: teamTurnMessage(workspace, part),
           }
         : { instruction: teamInstruction(agent, others) };
+    const off = inTeam ? [] : ((await this.options.missing?.()) ?? []);
     const { read, ...context } = replyContext(
       workspace,
       room,
@@ -294,6 +301,7 @@ export class Replier {
       handsOver,
       team,
       !!nearby?.platform.nearby,
+      off,
     );
     const onText = (text: string) =>
       this.writing(roomId, { key: writer, agentId, draft: visibleDraft(text) });
@@ -308,11 +316,15 @@ export class Replier {
     let reply = await ask(messages);
     let looked: MessageNearby | undefined;
     let around: NearbyPlace[] = [];
+    let unplaced = false;
     for (let left = mostSearches; left; left--) {
       const { nearby: request } = extractNearby(reply);
       const result = request && (await nearby?.forAgent(request));
-      // Without the permission the card under the reply asks for it.
-      if (!request || !result) break;
+      if (!request) break;
+      if (!result) {
+        unplaced = !!nearby?.platform.nearby && !(await nearby.allowed());
+        break;
+      }
       signal.throwIfAborted();
       looked = request;
       around = result.places;
@@ -323,8 +335,10 @@ export class Replier {
       ];
       reply = await ask(messages);
     }
-    if (looked) reply = extractNearby(reply).text;
+    if (looked || unplaced) reply = extractNearby(reply).text;
     if (handsOver && needsComputer(reply)) return true;
+    const asked = extractPermit(reply, off);
+    reply = asked.text;
     let missed = false;
     await store.update((current) => {
       const { text, call } = extractTeam(reply);
@@ -335,7 +349,11 @@ export class Replier {
           ? part
             ? 'I need to ask something first.'
             : 'Here is the next step for the team.'
-          : '');
+          : unplaced
+            ? 'I need to know where you are for this.'
+            : asked.need
+              ? 'I need your permission for this.'
+              : '');
       const saved = keepReply(
         current,
         roomId,
@@ -349,6 +367,21 @@ export class Replier {
       // Before the message shows, so its card does not search again.
       if (around.length) nearby?.keep(saved.id, around);
       missed = saved.missed && !inTeam;
+      const plan = saved.workspace.rooms
+        .find(({ id }) => id === roomId)
+        ?.messages.find(({ id }) => id === saved.id)?.plan;
+      const kind = unplaced
+        ? 'location'
+        : (asked.need ??
+          (off.includes('notifications') && remindsInVain(current, plan, 'phone')
+            ? 'notifications'
+            : undefined));
+      if (kind)
+        saved.workspace = setPermit(saved.workspace, roomId, saved.id, {
+          state: 'asked',
+          kind,
+          device: 'phone',
+        });
       if (part)
         return finishPart(
           saved.workspace,

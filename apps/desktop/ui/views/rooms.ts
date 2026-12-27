@@ -26,6 +26,7 @@ import { meetingCard } from './meeting.js';
 import { memoryCard } from './memory-card.js';
 import { recallCard } from './recall-card.js';
 import { controlCard, liveControl, workStrip } from './control-card.js';
+import { permitCard } from './permit-card.js';
 import { emptyConversations } from './empty.js';
 import { fileCards } from './file-card.js';
 import { micButton } from './mic.js';
@@ -423,7 +424,7 @@ const companies: Record<string, string> = {
 export function thread(
   s: Workspace,
   room: Room,
-  { connects, look, since, social, folders }: UIState,
+  { connects, look, since, social, folders, permits }: UIState,
 ) {
   const from = firstShown(room, since);
   const last = room.messages.length - 1;
@@ -493,7 +494,7 @@ export function thread(
         actCard(m, m.act?.question, { post: social?.post(m.id), look }) +
         recallCard(s, m) +
         postCard(s, m, titles) +
-        controlCard(s, m) +
+        (permitCard(s, m, permits) || controlCard(s, m)) +
         memoryCard(s, m) +
         workStrip(m.work, m.id) +
         stepStrip(m.steps) +

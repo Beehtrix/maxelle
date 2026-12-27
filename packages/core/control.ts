@@ -31,7 +31,12 @@ export function controlTargets(state: Workspace, cloud = false): ControlTarget[]
 export const searchInstruction =
   'You can search the web while you write a reply, without opening a browser. Do it for anything current and anything you are not sure about, and give the pages you used as markdown links. When searching did not bring what was needed, say so plainly.';
 
-export function controlInstruction(targets: readonly ControlTarget[], searches = false): string {
+export function controlInstruction(
+  targets: readonly ControlTarget[],
+  searches = false,
+  /** Those of `targets` that are switched off. */
+  off: readonly ControlTarget[] = [],
+): string {
   const abilities = {
     browser:
       '"browser" opens websites in your own browser next to the conversation, reads them and fills them in',
@@ -48,6 +53,11 @@ export function controlInstruction(targets: readonly ControlTarget[], searches =
     ...(searches
       ? [
           'You search the web yourself, so use "browser" only when the user asks for the browser, when something has to be done on a website, or when searching did not bring what was needed.',
+        ]
+      : []),
+    ...(off.length
+      ? [
+          `Switched off now: ${off.map((target) => `"${target}"`).join(', ')}. When the user asks for something that needs it, use the block all the same: the app asks them to switch it on. Do not explain where the settings are.`,
         ]
       : []),
     'Describe the whole task in "task", with every detail from the conversation it needs. The user starts it with one click. Never say it is done, and never use the block for anything your own knowledge already answers.',

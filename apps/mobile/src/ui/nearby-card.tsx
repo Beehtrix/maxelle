@@ -1,6 +1,6 @@
 import type { Message } from '@maxelle/core';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   aboutThese,
   distanceLabel,
@@ -12,6 +12,7 @@ import { directions, type MapApp } from '../logic/places';
 import { useServices, useWorkspace } from '../services/context';
 import { Button, Card, Line } from './controls';
 import { MapSheet } from './map-sheet';
+import { PermitBox } from './permit-card';
 import { T } from './text';
 import { colors, target } from './theme';
 import { usePlaces } from './use-places';
@@ -21,7 +22,7 @@ const firstShown = 5;
 const notes = {
   idle: '',
   ask: 'Allow location to look around.',
-  denied: 'Location is off for Maxelle. You can turn it on in your phone’s settings.',
+  denied: '',
   looking: 'Looking around you…',
   found: '',
   nothing: 'Nothing found near you.',
@@ -63,6 +64,7 @@ export function NearbyCard({
     ?.messages.findLast((entry) => entry.role === 'assistant')?.agentId;
   const agent = workspace.agents.find((entry) => entry.id === last)?.name ?? 'the agent';
 
+  if (state.step === 'denied') return <PermitBox kind="location" onGiven={look} />;
   return (
     <Card>
       <T kind="label" accessibilityRole="header">
@@ -81,15 +83,6 @@ export function NearbyCard({
         />
       ) : state.step === 'idle' || state.step === 'ask' ? (
         <Button label="Look around me" kind="secondary" onPress={look} />
-      ) : state.step === 'denied' ? (
-        <>
-          <Button
-            label="Open settings"
-            kind="secondary"
-            onPress={() => void Linking.openSettings()}
-          />
-          <Button label="Try again" kind="ghost" onPress={look} />
-        </>
       ) : state.step === 'failed' || state.step === 'nothing' ? (
         <Button label="Try again" kind="secondary" onPress={look} />
       ) : null}

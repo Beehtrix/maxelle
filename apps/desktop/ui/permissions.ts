@@ -27,7 +27,7 @@ export class Permissions {
   /** The person answers in system settings, and nothing tells the app when. */
   rendered(root: ParentNode): void {
     clearTimeout(this.#timer);
-    if (!native || !root.querySelector('.access-list')) return;
+    if (!native || !root.querySelector('.access-list, .permit-card')) return;
     void this.refresh().catch(() => {});
     this.#timer = setTimeout(() => this.rendered(root), 2000);
   }

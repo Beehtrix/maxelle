@@ -21,6 +21,7 @@ import { Answers } from './answers';
 import { Card, Line } from './controls';
 import { Icon } from './icon';
 import { Markdown } from './markdown';
+import { PermitCard } from './permit-card';
 import { T } from './text';
 
 const time = (at: Date) => at.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
@@ -165,7 +166,11 @@ export function ControlCard({
       <View style={styles.foot}>
         <Line />
       </View>
-      <Answers roomId={roomId} id={message.id} answers={controlAnswers} />
+      {message.permit?.state === 'asked' ? (
+        <PermitCard roomId={roomId} message={message} />
+      ) : (
+        <Answers roomId={roomId} id={message.id} answers={controlAnswers} />
+      )}
     </Card>
   );
 }

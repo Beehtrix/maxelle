@@ -37,6 +37,7 @@ export * from './plan.js';
 export * from './automation-offer.js';
 export * from './connect-offer.js';
 export * from './nearby-offer.js';
+export * from './permit-offer.js';
 export * from './act-offer.js';
 export * from './social.js';
 export * from './decisions.js';

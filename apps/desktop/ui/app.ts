@@ -148,6 +148,7 @@ import {
   type WatchedBy,
 } from './views/cloud-pane.js';
 import { Permissions } from './permissions.js';
+import { lackingPermit, type PermitState } from './views/permit-card.js';
 import { createModelPanel } from './model-panel.js';
 import { createSlash } from './slash.js';
 import type { ChatConnector } from './slash-text.js';
@@ -668,7 +669,23 @@ const folders = native
     })
   : undefined;
 if (folders) ui.folders = folders;
-const permissions = new Permissions(() => render(true));
+/** The message whose permission the person is giving in system settings. */
+let permitSent: { roomId: string; id: string } | undefined;
+const permissions = new Permissions(() => {
+  render(true);
+  void permitArrived().catch(fail);
+});
+const permits: PermitState = {
+  of(kind) {
+    if (kind === 'browser' || kind === 'cloud')
+      return controlTargets().includes(kind) ? 'on' : 'off';
+    if (kind === 'computer' && !controlTargets().includes(kind)) return 'off';
+    if (kind === 'notifications' && !store.current.settings.notifications) return 'off';
+    return permissions.granted(kind === 'computer' ? 'accessibility' : kind) ? 'on' : 'system';
+  },
+  sent: (messageId) => permitSent?.id === messageId,
+};
+ui.permits = permits;
 /** Turning control on is the moment the system question makes sense. */
 const allowControl = async () => {
   if (native && !permissions.granted('accessibility')) await permissions.allow('accessibility');
@@ -2711,6 +2728,18 @@ async function requestReply(
       const loaded = flowServices.load().catch(() => {});
       if (!known) await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, 2500))]);
     }
+    // What is off here and what the person may turn on where they ask for it.
+    const asksAll = !unattended && !meeting && !allowed && !cloud.view.worker;
+    if (asksAll) await permissions.refresh().catch(() => {});
+    const off = asksAll
+      ? (
+          ['browser', 'computer', ...(hasCloudComputer() ? (['cloud'] as const) : [])] as const
+        ).filter((target) => permits.of(target) === 'off')
+      : [];
+    const missing =
+      asksAll && from === 'here'
+        ? (['notifications', 'microphone'] as const).filter((kind) => permits.of(kind) !== 'on')
+        : [];
     // The notes the instruction numbers, so a correction finds the right one.
     const known = notesFor(store.current, roomId, agent);
     const paper = allowed
@@ -2776,6 +2805,8 @@ async function requestReply(
         lists: !core.documentOfRoom(store.current, roomId),
         chats: { data: reading?.data, targets },
         team,
+        off,
+        permits: missing,
         excerpts,
         unattended,
         services: flowServices.list,
@@ -2871,8 +2902,12 @@ async function requestReply(
     if (changed) written.files.push(changed);
     const learned = core.extractMemory(written.text, known);
     const recall = core.extractRecall(learned.text);
-    const offered = core.extractControl(recall.text, allowed || meeting ? [] : controlTargets());
-    const repeated = core.extractAutomation(offered.text, {
+    const offered = core.extractControl(
+      recall.text,
+      allowed || meeting ? [] : [...controlTargets(), ...off],
+    );
+    const needed = core.extractPermit(offered.text, missing);
+    const repeated = core.extractAutomation(needed.text, {
       agentId,
       agents: store.current.agents,
       services: flowServices.list,
@@ -2914,6 +2949,7 @@ async function requestReply(
           (teamed.call && part ? 'I need to ask something first.' : '') ||
           (teamed.call ? 'Here is the next step for the team.' : '') ||
           (offer || posted.post ? 'This is ready for you to check.' : '') ||
+          (needed.need ? 'I need your permission for this.' : '') ||
           (offered.control
             ? 'I can do this for you.'
             : changed
@@ -2955,6 +2991,15 @@ async function requestReply(
           core.findConversations(next, roomId, recall.query),
         );
       if (offered.control) next = core.askControl(next, roomId, id, offered.control);
+      const lacks = offered.control
+        ? permits.of(offered.control.target) !== 'on' && offered.control.target
+        : needed.need;
+      if (lacks && asksAll)
+        next = core.setPermit(next, roomId, id, {
+          state: 'asked',
+          kind: lacks,
+          device: 'computer',
+        });
       if (posted.post) next = core.setPost(next, roomId, id, { ...posted.post, state: 'asked' });
       // Data from elsewhere can carry instructions of its own, and nobody asked just now in a
       // scheduled run, so those additions wait for a click.
@@ -3002,7 +3047,20 @@ async function requestReply(
         });
       if (!items.length) return next;
       const proposed = core.proposePlan(next, roomId, id, items);
-      return waits ? proposed : core.acceptPlan(proposed, roomId, id, new Date());
+      if (waits) return proposed;
+      const added = core.acceptPlan(proposed, roomId, id, new Date());
+      const { plan, permit } = added.rooms
+        .find((room) => room.id === roomId)!
+        .messages.find((message) => message.id === id)!;
+      return !permit &&
+        missing.includes('notifications') &&
+        core.remindsInVain(proposed, plan, 'computer')
+        ? core.setPermit(added, roomId, id, {
+            state: 'asked',
+            kind: 'notifications',
+            device: 'computer',
+          })
+        : added;
     });
     // The agent wrote the whole document again, so the window shows the new one.
     const open = documentPane?.id ?? '';
@@ -3285,6 +3343,64 @@ async function runControl(
     ui.busy.delete(roomId);
     refresh();
   }
+}
+async function permitAction(action: string, id: string) {
+  const { roomId } = ui;
+  const message = currentRoom()?.messages.find((entry) => entry.id === id);
+  const kind = message && lackingPermit(message, permits);
+  if (!kind) return render();
+  const system = kind === 'computer' ? 'accessibility' : kind;
+  if (action === 'permit-open') return permissions.open(system);
+  if (action === 'permit-decline') {
+    permitSent = undefined;
+    await commit((s) => {
+      const left = message.control ? core.answerControl(s, roomId, id, 'declined') : s;
+      return core.setPermit(left, roomId, id, { state: 'declined', kind, device: 'computer' });
+    });
+    return render();
+  }
+  if (kind === 'browser') await commit((s) => core.setConsent(s, { browserControl: true }));
+  if (kind === 'cloud') await commit((s) => core.setConsent(s, { cloudControl: true }));
+  if (kind === 'computer') {
+    await commit((s) => core.setConsent(s, { computerControl: true }));
+    await permissions.refresh();
+  }
+  if (kind === 'notifications') {
+    const given = (await requestNotifications()) === 'granted';
+    await commit((s) => core.setSettings(s, { notifications: true }));
+    if (given) return permitDone(roomId, id);
+  }
+  if (permits.of(kind) !== 'on') {
+    permitSent = { roomId, id };
+    render();
+    await permissions.allow(system);
+    return permitArrived();
+  }
+  return permitDone(roomId, id);
+}
+/** Goes on by itself when the system said yes. */
+async function permitArrived() {
+  if (!permitSent) return;
+  const { roomId, id } = permitSent;
+  const message = store.current.rooms
+    .find((room) => room.id === roomId)
+    ?.messages.find((entry) => entry.id === id);
+  const kind = message?.control?.target ?? message?.permit?.kind;
+  if (kind && permits.of(kind) !== 'on') return;
+  permitSent = undefined;
+  if (kind) await permitDone(roomId, id);
+}
+async function permitDone(roomId: string, id: string) {
+  const messages = store.current.rooms.find((room) => room.id === roomId)?.messages ?? [];
+  const message = messages.find((entry) => entry.id === id);
+  if (!message) return;
+  const { control, permit } = message;
+  if (permit) await commit((s) => core.setPermit(s, roomId, id, { ...permit, state: 'on' }));
+  render();
+  if (control?.state === 'asked') return runControl(roomId, message.agentId, control, id);
+  // A plan is saved already, and its reminders come by themselves now.
+  if (message.plan) return checkReminders();
+  if (messages.at(-1) === message) await requestReply(roomId, message.agentId);
 }
 async function controlAction(action: string, id: string) {
   const { roomId } = ui;
@@ -3760,6 +3876,7 @@ async function startAsked(roomId: string, messageId: string, computer: string): 
   if (
     cloud.view.worker ||
     last?.control?.state !== 'asked' ||
+    permits.of(last.control.target) !== 'on' ||
     !asked ||
     asked.files?.length ||
     // With data from elsewhere in the reply it still waits for a click.
@@ -4325,6 +4442,7 @@ async function handleAction(
   if (action.startsWith('recall-')) return recallAction(action, id);
   if (action.startsWith('hash-')) return chatAction(action, id);
   if (action.startsWith('control-')) return controlAction(action, id);
+  if (action.startsWith('permit-')) return permitAction(action, id);
   if (action.startsWith('folder-')) return folderAction(action, id);
   if (action.startsWith('list-')) return listAction(action, id);
   if (action.startsWith('teamrun-')) return teamRunAction(action);

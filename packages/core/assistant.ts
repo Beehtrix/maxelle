@@ -1,4 +1,5 @@
 import type { RoutineSignal, RoutineSource, RoutineState, AttentionState } from '@maxelle/emotion';
+import { closePermits } from './permit-offer.js';
 import type { Task, Workspace } from './types.js';
 
 export type { RoutineSource, RoutineState } from '@maxelle/emotion';
@@ -132,7 +133,11 @@ export function patchAssistant(state: Workspace, patch: Partial<AssistantState>)
 }
 
 export const setConsent = (state: Workspace, patch: Partial<AssistantConsents>): Workspace =>
-  patchAssistant(state, { consents: { ...assistantOf(state).consents, ...patch } });
+  closePermits(patchAssistant(state, { consents: { ...assistantOf(state).consents, ...patch } }), [
+    ...(patch.browserControl ? (['browser'] as const) : []),
+    ...(patch.computerControl ? (['computer'] as const) : []),
+    ...(patch.cloudControl ? (['cloud'] as const) : []),
+  ]);
 
 function newestActivity(records: ActivityRecord[], now: Date): ActivityRecord[] {
   const oldest = new Date(now.getTime() - assistantLimits.activityDays * 86_400_000).toISOString();

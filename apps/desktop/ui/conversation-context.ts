@@ -25,7 +25,11 @@ import {
   postInstruction,
   recallInstruction,
   arrivedHere,
+  permitGiven,
+  permitInstruction,
+  type AskedPermit,
   type ChatRef,
+  type ControlTarget,
   searchInstruction,
   visibleMemory,
   type ActTarget,
@@ -168,6 +172,8 @@ export function conversationContext(
     knowledge,
     chats,
     team,
+    off = [],
+    permits = [],
   }: {
     now?: Date;
     excerpts?: string;
@@ -199,13 +205,17 @@ export function conversationContext(
     chats?: { data?: string | undefined; targets: readonly ChatRef[] };
     /** Other agents to work with. `next` is what this one does now, while a team works. */
     team?: { instruction: string; next?: string } | undefined;
+    /** Ways to do things that are switched off, which the person may switch on in the chat. */
+    off?: readonly ControlTarget[];
+    /** Other permissions that are missing here. */
+    permits?: readonly AskedPermit[];
   } = {},
 ): ContextMessage[] {
   const participants = room.agentIds
     .map((id) => workspace.agents.find((person) => person.id === id)?.name)
     .filter(Boolean);
   const notes = notesFor(workspace, room.id, agent);
-  const targets = controlTargets(workspace, cloud);
+  const targets = [...controlTargets(workspace, cloud), ...off];
   const searches = searchesWeb(modelFor(workspace, agent.id).provider);
   const instruction = [
     `You are ${agent.name}. Your role: ${agent.role}. ${agent.instructions}`,
@@ -238,7 +248,10 @@ export function conversationContext(
     ...(excerpts || task || meeting || !acts.length ? [] : [actInstruction(acts)]),
     ...(excerpts || task || meeting || folder || team?.next || !targets.length
       ? []
-      : [controlInstruction(targets, searches)]),
+      : [controlInstruction(targets, searches, off)]),
+    ...(permits.length && !excerpts && !task && !meeting && !spoken && !team?.next
+      ? [permitInstruction(permits, 'computer')]
+      : []),
     ...(learningOn(workspace) && !task ? [memoryInstruction(room, notes)] : []),
     'User-provided profile: ' + JSON.stringify(workspace.profile),
     ...(notes.length
@@ -285,6 +298,8 @@ export function conversationContext(
       role: 'user',
       content: 'The message above was sent here from another chat. Reply to it.',
     });
+  if (room.messages.at(-1)?.permit?.state === 'on' && !task && !meeting && !team?.next)
+    history.push({ role: 'user', content: permitGiven });
   if (excerpts) history.push({ role: 'user', content: excerpts });
   if (team?.next) history.push({ role: 'user', content: team.next });
   if (task) history.push({ role: 'user', content: 'Carry this out now: ' + task });

@@ -4,6 +4,7 @@ import type { Source, Workspace } from '@maxelle/core';
 import type { LiveControl } from './control.js';
 import type { ConnectProgress } from './connects.js';
 import type { Look } from './files.js';
+import type { PermitState } from './views/permit-card.js';
 import type { SocialPost } from '@maxelle/integrations/social-types';
 
 export const routes = [
@@ -50,6 +51,7 @@ export interface UIState {
   stoppable: Map<string, AbortController>;
   queued?: (roomId: string) => readonly Queued[];
   errors: Map<string, string>;
+  permits?: PermitState;
   /** Chats kept on this computer that a reply here is waiting to be allowed to send. */
   toShare?(roomId: string): { messageId: string; titles: string[] } | undefined;
   control?: { of(roomId: string): LiveControl | undefined };

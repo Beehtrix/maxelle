@@ -20,8 +20,12 @@ import {
   newId,
   planInstruction,
   calendarMessage,
+  permitGiven,
+  permitInstruction,
+  permitMark,
   proposePlan,
   type Agent,
+  type AskedPermit,
   type ChatMention,
   type MessageFile,
   type MessageNearby,
@@ -54,6 +58,8 @@ export function replyContext(
   team?: { instruction: string; next?: string },
   /** This phone searches the map and gives the agent what it found. */
   looks = false,
+  /** Permissions this phone does not have. */
+  off: readonly AskedPermit[] = [],
 ): { system: string; messages: Turn[]; read?: MessageRead } {
   // Chats that stay on the computer are not sent anywhere from here either.
   const turn = personTurn(room);
@@ -82,6 +88,7 @@ export function replyContext(
     team?.instruction ?? '',
     planInstruction(now),
     looks ? nearbyToolInstruction : nearbyInstruction,
+    off.length ? permitInstruction(off, 'phone') : '',
     'User-provided profile: ' + JSON.stringify(workspace.profile),
   ]
     .filter(Boolean)
@@ -128,6 +135,8 @@ export function replyContext(
       typeof last.content === 'string'
         ? last.content + '\n\n' + calendar
         : [...last.content, { type: 'text', text: calendar }];
+  if (room.messages.at(-1)?.permit?.state === 'on' && !team?.next)
+    messages.push({ role: 'user', content: permitGiven });
   if (team?.next) messages.push({ role: 'user', content: team.next });
   return { system, messages, ...(reading?.read.chats.length ? { read: reading.read } : {}) };
 }
@@ -171,7 +180,7 @@ export function say(
 const marks = ['```maxelle-', '~~~~maxelle-'];
 /** Blocks for the app come at the end of a reply. Not even their first characters may show. */
 export function visibleDraft(text: string): string {
-  const found = [...marks, computerMark, nearbyMark]
+  const found = [...marks, computerMark, nearbyMark, permitMark]
     .map((mark) => text.indexOf(mark))
     .filter((at) => at >= 0);
   if (found.length) return text.slice(0, Math.min(...found)).trimEnd();

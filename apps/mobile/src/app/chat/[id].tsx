@@ -44,6 +44,7 @@ import { Icon } from '../../ui/icon';
 import { KeyboardRoom } from '../../ui/keyboard-room';
 import { Markdown } from '../../ui/markdown';
 import { NearbyCard } from '../../ui/nearby-card';
+import { PermitCard } from '../../ui/permit-card';
 import { fromPress, type Origin } from '../../ui/origin';
 import { Face } from '../../ui/portrait';
 import { FolderWork, Sources } from '../../ui/reply-extras';
@@ -415,6 +416,7 @@ function Bubble({
           agent={workspace.agents.find(({ id }) => id === message.agentId)?.name ?? 'This agent'}
         />
       ) : null}
+      {message.permit && !message.control ? <PermitCard roomId={roomId} message={message} /> : null}
       {plan && plan.state !== 'proposed' ? (
         <Card>
           <T kind="label" accessibilityRole="header">

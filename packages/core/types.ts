@@ -13,6 +13,7 @@ import type { TaskQuestion } from './questions.js';
 import type { LiveGrant } from './live.js';
 import type { MessageConnect } from './connect-offer.js';
 import type { MessageNearby } from './nearby-offer.js';
+import type { MessagePermit } from './permit-offer.js';
 import type { DeviceServices } from './services.js';
 import type { MessageAutomation } from './automation-offer.js';
 import type { Block } from './flow.js';
@@ -102,6 +103,7 @@ export interface Message {
   automation?: MessageAutomation;
   connect?: MessageConnect;
   nearby?: MessageNearby;
+  permit?: MessagePermit;
   meeting?: MessageMeeting;
   folder?: FolderAsk;
   act?: MessageAct;
