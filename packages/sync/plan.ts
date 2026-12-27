@@ -138,14 +138,14 @@ export function cloudWorkOf(value: unknown): CloudWork | undefined {
 /** The same promise on every device. It has to say that the data is readable while it works. */
 export const cloudWork = {
   title: 'Work in the cloud when my computer is off',
-  hint: 'Off unless you turn it on. Maxelle then answers your phone, writes documents and lets agents work together on a computer we host, with the models of your plan or your own API key. Agents with a model on your own computer wait for it. For that our server keeps your sync code, sealed, and your synced data can be read on that computer while it works. That includes the names of your places and the tasks and events they belong to, but not where they are, and the sign-ins of integrations you let work there. Turning this off deletes the code and that computer. It uses the hours of your cloud computer, and anything that goes out still waits for your yes.',
+  hint: 'Off unless you turn it on. Maxelle then answers your phone, writes documents and lets agents work together on a computer we host, with the models of your plan (OpenAI or Anthropic) or your own API key. Agents with a model on your own computer wait for it. For that our server keeps your sync code, sealed, and your synced data can be read on that computer while it works. That includes the names of your places and the tasks and events they belong to, but not where they are, and the sign-ins of integrations you let work there. Turning this off deletes the code and that computer. It uses the hours of your cloud computer, and anything that goes out still waits for your yes.',
   /** For a small screen: the main fact in the row, the rest of the promise behind Know more. */
   short: 'Our server can read your synced data while it works.',
   points: [
     {
       icon: 'chats',
       title: 'What it does',
-      text: 'Answers your phone, writes documents and lets agents work together, with the models of your plan or your own API key. Agents with a model on your own computer wait for it.',
+      text: 'Answers your phone, writes documents and lets agents work together, with the models of your plan (OpenAI or Anthropic) or your own API key. Agents with a model on your own computer wait for it.',
     },
     {
       icon: 'key',
