@@ -34,6 +34,7 @@ import { forComputer } from '../logic/named';
 import { arrived, type Note } from '../logic/notes';
 import { openChannel, type Channel } from '../../../../packages/sync/channel';
 import { emailSignIn } from '../../../../packages/sync/cloud';
+import type { CloudStep } from '../../../desktop/bridge/platform';
 import { CloudSync, type CloudView } from '../../../desktop/ui/cloud-sync';
 import { documentPasses } from '../logic/document-pass';
 import { createDocuments } from '../logic/documents';
@@ -879,7 +880,8 @@ export function createServices(platform: Platform) {
     },
     cloud: {
       ...cloud,
-      act: sync.act.bind(sync),
+      // The desktop has no Sign in with Apple, so its list of steps leaves it out.
+      act: (step: CloudStep | 'apple') => sync.act(step as CloudStep),
       enter: sync.enter.bind(sync),
       email: sync.email.bind(sync),
       otp: sync.otp.bind(sync),
