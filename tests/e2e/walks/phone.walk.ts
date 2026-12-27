@@ -7,7 +7,7 @@ import { planning } from '../harness/model.js';
 import { openPhoneWeb } from '../harness/phone-web.js';
 import { ready } from '../harness/seed.js';
 import { shown, waitFor, walk } from '../harness/walk.js';
-import { addPhone, go, say, signIn, syncCode, synced, syncNow } from './steps.js';
+import { addPhone, approveFromPhone, go, say, signIn, syncCode, syncNow, synced } from './steps.js';
 
 const mailed = { to: 'bob@example.com', subject: 'Keys', body: 'They are at the desk.' };
 // The web export is a phone screen in a browser and has no landmarks. The naming rule of axe also
@@ -93,7 +93,7 @@ walk('the screens of the phone, and an approval tapped on one', async (open) => 
       await holds('home', 'Waiting for you');
       await visit('/settings');
       await holds('settings', 'ann@example.com');
-      for (const about of ['Work in the cloud', 'Approve from this phone']) {
+      for (const about of ['Work in the cloud']) {
         const more = page.getByRole('button', { name: `Know more: ${about}` });
         await more.scrollIntoViewIfNeeded();
         await more.click();
@@ -106,8 +106,7 @@ walk('the screens of the phone, and an approval tapped on one', async (open) => 
         await done.click();
         await done.waitFor({ state: 'detached' });
       }
-      await page.getByRole('textbox', { name: 'Code from your computer' }).fill(approval);
-      await page.getByRole('button', { name: 'Use this code' }).click();
+      await approveFromPhone(page, approval);
       await visit('/');
       const field = page.getByRole('textbox', { name: 'Message' });
       for (const [typed, offered, written] of [
