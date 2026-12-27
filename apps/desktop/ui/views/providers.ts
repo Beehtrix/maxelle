@@ -1,17 +1,19 @@
+import { isOwnProvider } from '@maxelle/core';
 import { escapeText as e, field, icon, input } from '@maxelle/design-system';
 import type { KeyProvider } from '../../bridge/platform.js';
 import { accountPhase, isAccountProvider } from '../accounts.js';
+import { addedProviders, hostOf } from '../added-providers.js';
 import { nameOf } from '../model-line.js';
 import { act, plural } from './activity.js';
 import { reachedLine } from './limits.js';
 import { shortName } from './model-list.js';
 import {
   offeredIds,
-  providerIds,
-  providerNames,
+  allProviderIds,
+  labelOf,
   providerPayers,
   savedKey,
-  sharing,
+  sharingOf,
   takesKey,
   type ChooserState,
 } from './models.js';
@@ -30,12 +32,13 @@ export function connected(id: string, state: ChooserState): boolean {
   if (isAccountProvider(id)) return state.statuses?.[id].state === 'signed-in';
   if (takesKey(id)) return savedKey(id, state);
   if (id === 'maxelle') return !!state.maxelle;
+  if (isOwnProvider(id)) return !!addedProviders.of(id)?.ready;
   return listed(id, state).length > 0;
 }
 
 /** Whether the default can answer. A provider that is not in the list looks after itself. */
 export function defaultReady(saved: Choice, state: ChooserState): boolean {
-  if (!providerIds.includes(saved.provider)) return true;
+  if (!allProviderIds().includes(saved.provider)) return !isOwnProvider(saved.provider);
   if (!connected(saved.provider, state)) return false;
   return (
     saved.provider !== 'ollama' ||
@@ -52,7 +55,7 @@ function pending(id: string, state: ChooserState): boolean {
   return id === 'ollama' && !!state.localAsked && !connected(id, state);
 }
 
-const who = (id: string) => providerNames[id] ?? id;
+const who = labelOf;
 
 function parts(id: string, state: ChooserState): { line: string; action?: string; alert?: string } {
   const offer = e(providerPayers[id] ?? '');
@@ -107,6 +110,17 @@ function parts(id: string, state: ChooserState): { line: string; action?: string
           action: act('provider-key', 'Add key', { id, aria: 'Add key: ' + who(id) }),
         };
   if (id === 'maxelle') return { line: offer };
+  const own = addedProviders.of(id);
+  if (own)
+    return own.ready
+      ? {
+          line: e(hostOf(own.url)),
+          action: act('own-remove', 'Remove', { id, variant: 'ghost', aria: 'Remove ' + own.name }),
+        }
+      : {
+          line: `Written in providers.json, at ${e(hostOf(own.url))}. Nothing is sent there yet.`,
+          action: act('own-add', 'Connect', { id, aria: 'Connect ' + own.name }),
+        };
   if (connected(id, state)) return { line: plural(listed(id, state).length, 'model') };
   if (!state.localAsked)
     return {
@@ -116,7 +130,7 @@ function parts(id: string, state: ChooserState): { line: string; action?: string
   const list = state.models.get(id);
   if (!list || list.state === 'loading') return { line: 'Looking for models…' };
   return {
-    line: e(sharing[id] ?? ''),
+    line: e(sharingOf(id)),
     alert:
       list.state === 'failed'
         ? 'Could not load models: ' + list.error
@@ -145,7 +159,14 @@ export const addList = (state: ChooserState): string =>
     'Providers to add',
     offeredIds(state).filter((id) => !connected(id, state)),
     state,
-  );
+  ) +
+  (state.native
+    ? '<ul class="set-panel row-list" aria-label="Another provider"><li class="set-row" data-key="provider:other"><span class="set-copy"><span class="set-title">Another provider</span><span class="set-hint">Any service, or a server on this computer such as LM Studio, with an OpenAI-compatible API.</span>' +
+      (addedProviders.broken()
+        ? '<span class="row-alert" role="alert">providers.json has a mistake in it. Correct or remove the file.</span>'
+        : '') +
+      `</span>${act('own-add', 'Add', { aria: 'Add another provider' })}</li></ul>`
+    : '');
 
 /** Where a key is made. */
 export const keyPages: Record<KeyProvider, string> = {
@@ -179,9 +200,9 @@ function defaultRow(saved: Choice, state: ChooserState): string {
         ? `${saved.model} is not downloaded on this computer. Choose another model.`
         : `${who(saved.provider)} is not connected. Choose another model, or connect it again.`;
   const privacy =
-    saved.provider === 'ollama' ? 'Nothing leaves this computer.' : sharing[saved.provider];
+    saved.provider === 'ollama' ? 'Nothing leaves this computer.' : sharingOf(saved.provider);
   // Another provider on its way in does not take over from a default that works.
-  const waiting = providerIds.some((id) => id !== saved.provider && pending(id, state));
+  const waiting = allProviderIds().some((id) => id !== saved.provider && pending(id, state));
   return (
     '<div class="set-panel"><div class="set-row model-now"><span class="set-copy"><span class="set-title">Replies come from</span>' +
     (ready
@@ -198,7 +219,7 @@ function defaultRow(saved: Choice, state: ChooserState): string {
 
 /** The default model, the providers that are connected, and the way to add more. */
 export function providersView(saved: Choice, state: ChooserState): string {
-  const some = providerIds.some((id) => connected(id, state));
+  const some = allProviderIds().some((id) => connected(id, state));
   const local = state.models.get('ollama')?.state;
   // Saying that nothing is connected would be a guess before the accounts answered.
   const checking =
@@ -207,7 +228,7 @@ export function providersView(saved: Choice, state: ChooserState): string {
     (!state.statuses || (saved.provider === 'ollama' && local !== 'failed' && local !== 'ready'));
   if (checking) return '<p class="set-hint" role="status">Checking sign-in…</p>';
   if (!some) return addList(state);
-  const shown = providerIds.filter((id) => connected(id, state) || pending(id, state));
+  const shown = allProviderIds().filter((id) => connected(id, state) || pending(id, state));
   return (
     defaultRow(saved, state) +
     '<h3>Accounts and keys</h3>' +

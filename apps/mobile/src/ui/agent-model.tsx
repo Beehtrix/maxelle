@@ -1,4 +1,4 @@
-import type { ModelChoice, Workspace } from '@maxelle/core';
+import { isOwnProvider, ownProviderName, type ModelChoice, type Workspace } from '@maxelle/core';
 import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import { fromPress, type Origin } from './origin';
@@ -17,7 +17,7 @@ const computerOnly: Record<string, string> = {
 const nameOf = ({ provider, model }: ModelChoice) =>
   provider === planQuota.id
     ? planQuota.label
-    : `${isProvider(provider) ? providers[provider].label : (computerOnly[provider] ?? provider)}, ${model}`;
+    : `${isProvider(provider) ? providers[provider].label : (computerOnly[provider] ?? (isOwnProvider(provider) ? ownProviderName(provider) : provider))}, ${model}`;
 
 /** The defaults of each provider and every model something here already uses. */
 function known(workspace: Workspace, provider: ProviderId, draft?: ModelChoice): string[] {
@@ -39,7 +39,8 @@ export function AgentModel({
 }) {
   const [open, setOpen] = useState<{ origin?: Origin | undefined }>();
   const fallback = nameOf(useWorkspace().settings);
-  const elsewhere = value && Object.hasOwn(computerOnly, value.provider);
+  const elsewhere =
+    value && (Object.hasOwn(computerOnly, value.provider) || isOwnProvider(value.provider));
   return (
     <>
       <MenuRow

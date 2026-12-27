@@ -138,7 +138,11 @@ export function validateTurn(value: unknown): ModelTurn {
 }
 
 // Credentials and cancellation belong to the host, separate from the persisted turn.
-export function createRegistry(adapters: readonly ModelAdapter[]): ModelRegistry {
+/** `more` finds adapters that can come and go while the app runs. */
+export function createRegistry(
+  adapters: readonly ModelAdapter[],
+  more: (id: string) => ModelAdapter | undefined = () => undefined,
+): ModelRegistry {
   const available = new Map<string, ModelAdapter>();
   for (const adapter of adapters) {
     if (
@@ -154,7 +158,7 @@ export function createRegistry(adapters: readonly ModelAdapter[]): ModelRegistry
     ids: () => [...available.keys()],
     async reply(request, { apiKey, signal, tools, onText, onSearch, onThought } = {}) {
       const turn = validateTurn(request);
-      const adapter = available.get(turn.provider);
+      const adapter = available.get(turn.provider) ?? more(turn.provider);
       if (!adapter) throw new Error('Unknown provider.');
       const text = await adapter.generate(turn, {
         ...(apiKey === undefined ? {} : { apiKey }),

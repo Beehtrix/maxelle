@@ -3,6 +3,7 @@ import type { FolderChats } from './folders.js';
 import type { Source, Workspace } from '@maxelle/core';
 import type { LiveControl } from './control.js';
 import type { ConnectProgress } from './connects.js';
+import type { ProviderOffers } from './provider-offers.js';
 import type { Look } from './files.js';
 import type { PermitState } from './views/permit-card.js';
 import type { SocialPost } from '@maxelle/integrations/social-types';
@@ -59,6 +60,8 @@ export interface UIState {
   /** Finished task lists the person opened. */
   openLists?: Set<string>;
   connects?: { of(messageId: string): ConnectProgress | undefined };
+  /** Providers and local models added from a chat. */
+  offers?: ProviderOffers;
   /** What became of posts on X. */
   social?: { post(messageId: string): SocialPost | undefined };
   look?(fileId: string): Look | undefined;

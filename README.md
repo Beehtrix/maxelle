@@ -92,7 +92,7 @@ Everything else is optional. You can turn on learning, connections and control o
 
 ## Use the model you like
 
-The models included in Premium and Ultimate, ChatGPT with your own plan, Claude through the Claude Console, an OpenAI or Gemini key, or a free model on your own computer with [Ollama](https://ollama.com). Each agent can have a different one. [How to set up each of them](docs/models.md).
+The models included in Premium and Ultimate, ChatGPT with your own plan, Claude through the Claude Console, an OpenAI or Gemini key, or a free model on your own computer with [Ollama](https://ollama.com). Ask Maxelle to add another one, such as Groq, OpenRouter or your LM Studio, and she prepares it for you. Each agent can have a different one. [How to set up each of them](docs/models.md).
 
 ## Plans
 

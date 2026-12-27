@@ -1,5 +1,6 @@
 /** What the app asks about models on this computer, answered beside the local control service. */
 import { timingSafeEqual } from 'node:crypto';
+import { totalmem } from 'node:os';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { JsonObject } from '../integrations/contracts.js';
 import { ApiError } from '../integrations/errors.js';
@@ -37,7 +38,7 @@ async function answer(request: IncomingMessage, services: LocalServices): Promis
   const { models, ollama, privacy } = services;
   const path = (request.url ?? '').slice(prefix.length);
   if (request.method === 'GET' && path === 'models')
-    return { models: await models.list(), ollama: await ollama.state() };
+    return { models: await models.list(), ollama: await ollama.state(), memory: totalmem() };
   if (request.method !== 'POST') throw new ApiError(404, 'Unknown local endpoint.');
   if (path === 'privacy') return privacy.find(await body(request));
   const id = /^models\/([a-z0-9-]{1,40})$/.exec(path)?.[1];
@@ -51,6 +52,7 @@ async function answer(request: IncomingMessage, services: LocalServices): Promis
   }
   if (path === 'ollama') {
     const { action, model } = await body(request);
+    if (action === 'size') return { bytes: await ollama.size(model) };
     if (action === 'pull') await ollama.pull(model);
     else if (action === 'stop') ollama.stop();
     else if (action === 'remove') await ollama.remove(model);

@@ -12,6 +12,7 @@ import { decodeAct } from './act-offer.js';
 import { decodeConnect, type MessageConnect } from './connect-offer.js';
 import { decodeNearby, type MessageNearby } from './nearby-offer.js';
 import { decodePermit } from './permit-offer.js';
+import { decodeProvider } from './provider-offer.js';
 import { decodeFile, fileLimits, type MessageFile } from './files.js';
 import { decodeWork, type MessageWork } from './work.js';
 import { decodeAudit } from './audit.js';
@@ -295,6 +296,10 @@ function permitField(v: Record<string, unknown>): Pick<Message, 'permit'> {
   const permit = v.role === 'assistant' ? decodePermit(v.permit) : undefined;
   return permit ? { permit } : {};
 }
+function providerField(v: Record<string, unknown>): Pick<Message, 'provider'> {
+  const provider = v.role === 'assistant' ? decodeProvider(v.provider) : undefined;
+  return provider ? { provider } : {};
+}
 function message(value: unknown): Message {
   const v = object(value, 'message');
   if (v.role !== 'user' && v.role !== 'assistant') return invalid('message.role');
@@ -317,6 +322,7 @@ function message(value: unknown): Message {
     ...(v.connect === undefined ? {} : { connect: connect(v.connect) }),
     ...(v.nearby === undefined || v.role !== 'assistant' ? {} : { nearby: nearby(v.nearby) }),
     ...permitField(v),
+    ...providerField(v),
     ...(v.meeting === undefined ? {} : { meeting: meeting(v.meeting) }),
     ...(v.folder === undefined ? {} : { folder: folder(v.folder) }),
     ...(v.act === undefined ? {} : { act: decodeAct(v.act) ?? invalid('message.act') }),

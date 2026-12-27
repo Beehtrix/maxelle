@@ -21,6 +21,7 @@ const known: readonly [RegExp, string, boolean?][] = [
     'No reply: the model is not connected yet. Sign in or add a key in Settings.',
     true,
   ],
+  [/^Connect this provider/, 'No reply: this provider is not connected on this computer.', true],
   [
     /local model|local server|ollama|downloaded to this computer/i,
     'No reply: the local model did not answer. Check that it is running or pick another.',

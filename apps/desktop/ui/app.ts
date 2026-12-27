@@ -189,6 +189,9 @@ import { teamView } from './views/team.js';
 import { GrowingReply, visibleDraft } from './growing-reply.js';
 import { MessageQueue, type Queued } from './message-queue.js';
 import { Connects } from './connects.js';
+import { addedProviders } from './added-providers.js';
+import { isDownloaded, ProviderOffers } from './provider-offers.js';
+import { providerFields } from './views/provider-card.js';
 import { FocusMode } from './focus-mode.js';
 import {
   onboardingAction,
@@ -1115,6 +1118,13 @@ const localModels = new LocalModelsControl({
     btn('local-remove-confirmed', 'Remove', { id: model, className: 'primary' }) +
     '</div>',
 });
+const offers = new ProviderOffers({
+  request: integrationRequest,
+  commit,
+  changed: () => render(true),
+  local: localModels,
+});
+ui.offers = offers;
 const anonymiser = new Anonymiser({
   current: () => store.current,
   commit,
@@ -1924,6 +1934,63 @@ async function providerAction(action: string, id: string) {
   await loading;
   // The row had nothing to focus while it was looking.
   if (!document.activeElement?.closest('[data-provider]')) focusProvider(id);
+}
+/** Providers the person adds: from Settings, or from the card under a reply. */
+async function ownAction(action: string, id: string) {
+  if (action === 'own-add') {
+    const { name = '', url = '', models = [] } = addedProviders.of(id) ?? {};
+    return modal(
+      name ? 'Connect ' + name : 'Add another provider',
+      `<form class="set-form" id="own-form">${providerFields({ name, url, model: models[0] ?? '', page: '' })}<div class="set-save"><button type="submit" class="jx-button jx-button--primary act">Add provider</button></div></form>`,
+    );
+  }
+  if (action === 'own-remove') {
+    const name = addedProviders.of(id)?.name ?? 'The provider';
+    await offers.remove(id);
+    accounts.forget(id);
+    render();
+    notice(`${name} was removed, with its key.`);
+    return focusProvider(id);
+  }
+  if (action === 'own-stop') return offers.stop();
+  const { roomId } = ui;
+  const message = messageById(id);
+  const { provider } = message;
+  if (!provider) return;
+  if (action === 'own-decline') await offers.decline(roomId, message);
+  if (action === 'own-size') await offers.look(id, provider.name);
+  if (action === 'own-pull') await offers.pull(roomId, message);
+  if (action === 'own-use' && message.agentId) {
+    const choice =
+      provider.kind === 'download'
+        ? { provider: 'ollama', model: isDownloaded(offers.local, provider.name) ?? provider.name }
+        : { provider: core.ownProviderId(provider.name), model: provider.model };
+    await commit((s) => core.setAgentModel(s, message.agentId!, choice));
+  }
+  render();
+}
+async function addOwnProvider(form: HTMLFormElement) {
+  const data = new FormData(form);
+  const get = (name: string) => String(data.get(name) ?? '').trim();
+  const model = get('model');
+  const { provider, models } = await offers.save({
+    name: get('name'),
+    url: get('url'),
+    key: get('key'),
+    models: model ? [model] : [],
+  });
+  form.reset();
+  accounts.forget(provider.id);
+  const first = model || models[0]?.id;
+  // It takes over only when nothing else can answer.
+  if (first && !onboardingDraft() && !defaultReady(store.current.settings, chooserState()))
+    await commit((s) => core.setSettings(s, { provider: provider.id, model: first }));
+  close();
+  render();
+  notice(
+    `${provider.name} is connected, with ${models.length} ${models.length === 1 ? 'model' : 'models'}.`,
+  );
+  focusProvider(provider.id);
 }
 async function modelAction(action: string, id: string) {
   const draft = modelDraft();
@@ -2740,6 +2807,13 @@ async function requestReply(
       asksAll && from === 'here'
         ? (['notifications', 'microphone'] as const).filter((kind) => permits.of(kind) !== 'on')
         : [];
+    const mayAdd = asksAll && from === 'here' && !arrived && !folder && native;
+    // Asked again each time, because models come and go. Ollama answers at once or not at all.
+    if (mayAdd)
+      await Promise.race([
+        localModels.read().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
     // The notes the instruction numbers, so a correction finds the right one.
     const known = notesFor(store.current, roomId, agent);
     const paper = allowed
@@ -2807,6 +2881,17 @@ async function requestReply(
         team,
         off,
         permits: missing,
+        ...(mayAdd
+          ? {
+              providers: {
+                added: addedProviders.all(),
+                ...(localModels.view?.memory ? { memory: localModels.view.memory } : {}),
+                ...(localModels.view?.ollama.running
+                  ? { downloaded: localModels.view.ollama.models.map(({ name }) => name) }
+                  : {}),
+              },
+            }
+          : {}),
         excerpts,
         unattended,
         services: flowServices.list,
@@ -2913,7 +2998,9 @@ async function requestReply(
       services: flowServices.list,
     });
     const linked = core.extractConnect(repeated.text);
-    const around = core.extractNearby(linked.text);
+    const adding = core.extractProvider(linked.text);
+    const toAdd = mayAdd ? adding.offer : undefined;
+    const around = core.extractNearby(adding.text);
     const prepared = core.extractAct(around.text, acts);
     const made = reply.change ?? prepared.act;
     const offer = made && (await social.offer(made, roomId));
@@ -2942,6 +3029,7 @@ async function requestReply(
           items.map((item) => item.title).join('\n') ||
           repeated.offer?.title ||
           (linked.connect ? `Let’s connect ${linked.connect.service}.` : '') ||
+          (toAdd ? `Let’s add ${toAdd.name}.` : '') ||
           (noted.meeting ? 'I can take notes of it.' : '') ||
           (around.nearby ? 'Here is what is around you.' : '') ||
           (wanted.why ? 'I need your folder for this.' : '') ||
@@ -3027,6 +3115,7 @@ async function requestReply(
       }
       if (linked.connect && from === 'here' && !meeting)
         next = core.setConnect(next, roomId, id, linked.connect);
+      if (toAdd) next = core.setProvider(next, roomId, id, { state: 'asked', ...toAdd });
       if (offer) next = core.setAct(next, roomId, id, { state: 'asked', offer });
       if (part)
         next = core.finishPart(
@@ -3076,6 +3165,8 @@ async function requestReply(
     // After reading a document, looking for the service waits for a click too.
     if (linked.connect && from === 'here' && !meeting && !sources.length && !carried)
       connects.start(roomId, id, linked.connect);
+    if (toAdd?.kind === 'download' && !steps.length && !sources.length && !carried)
+      void offers.look(id, toAdd.name);
     if (prepared.invalid)
       notice('The mail or event was not complete. Ask for it once more.', undefined, 'error');
     if (invalid || repeated.invalid)
@@ -4439,6 +4530,7 @@ async function handleAction(
     return wanted && connects.start(ui.roomId, id, wanted);
   }
   if (action.startsWith('connect-')) return connects.action(action, id);
+  if (action.startsWith('own-')) return ownAction(action, id);
   if (action.startsWith('recall-')) return recallAction(action, id);
   if (action.startsWith('hash-')) return chatAction(action, id);
   if (action.startsWith('control-')) return controlAction(action, id);
@@ -5001,6 +5093,9 @@ async function handleForm(form: HTMLFormElement) {
   }
   if (form.id === 'cloud-email-form' || form.id === 'cloud-otp-form') return signInSubmit(form);
   if (form.id === 'connect-form') return connects.submit(form);
+  if (form.id === 'own-card-form')
+    return offers.connect(ui.roomId, messageById(form.dataset.id ?? ''), form);
+  if (form.id === 'own-form') return addOwnProvider(form);
   if (form.id === 'social-later-form') {
     const when = new Date(String(new FormData(form).get('when')));
     if (!(when.getTime() > Date.now())) throw new Error('Pick a time in the future.');
@@ -5553,6 +5648,10 @@ async function init() {
   if (native) {
     try {
       Object.assign(ui, await providerStatus());
+      void offers.load().then(
+        () => render(),
+        () => {},
+      );
     } catch (err) {
       notice(messageText(err), undefined, 'error');
     }

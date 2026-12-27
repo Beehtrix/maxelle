@@ -29,6 +29,7 @@ const PROJECT: &str = "/v1/project/";
 const HIDDEN: &str = "/v1/hidden/";
 const SOCIAL: &str = "/v1/social/";
 const APPROVALS: &str = "/v1/approvals/";
+const PROVIDERS: &str = "/v1/providers";
 const NOTIFY: &str = "/v1/account/notify";
 const ACTIVITY: &str = "/v1/account/activity";
 const CALENDAR: &str = "/v1/calendar/";
@@ -425,6 +426,11 @@ fn route(method: &str, path: &str) -> Option<Method> {
             Some(Method::POST)
         }
         ("GET", ["", "v1", "control" | "drafts", id]) if valid_id(id) => Some(Method::GET),
+        ("GET", ["", "v1", "providers"]) => Some(Method::GET),
+        ("POST", ["", "v1", "providers"]) => Some(Method::POST),
+        ("DELETE", ["", "v1", "providers", id]) if valid_id(id) && id.starts_with("own-") => {
+            Some(Method::DELETE)
+        }
         ("GET", ["", "v1", "assistants"]) => Some(Method::GET),
         ("POST", ["", "v1", "assistants", "hermes" | "openclaw"]) => Some(Method::POST),
         ("DELETE", ["", "v1", "assistants", "hermes" | "openclaw"]) => Some(Method::DELETE),
@@ -634,6 +640,21 @@ fn validate_model_request(body: &Value) -> Result<&str, String> {
     Ok(provider)
 }
 
+/// The key passes through to the runtime, which keeps it for this address only.
+fn validate_provider_request(body: &Value) -> Result<Vec<String>, String> {
+    let fields = body.as_object().ok_or("Expected a provider.")?;
+    let known = fields.iter().all(|(key, value)| match key.as_str() {
+        "name" | "url" | "key" => value.is_string(),
+        "models" => value.is_array(),
+        _ => false,
+    });
+    if !known {
+        return Err("The provider request contains unsupported fields.".into());
+    }
+    let key = body["key"].as_str().unwrap_or_default();
+    Ok(if key.len() >= 8 { vec![key.into()] } else { vec![] })
+}
+
 /// The table of one hidden copy and nothing beside it.
 fn validate_hidden_request(body: &Value) -> Result<(), String> {
     let fields = body.as_object().ok_or("Expected a table.")?;
@@ -833,6 +854,10 @@ pub async fn runtime_request(
     if path.starts_with(HIDDEN) && method == Method::POST {
         validate_hidden_request(body.as_ref().ok_or("Expected a table.")?)?;
     }
+    if path == PROVIDERS {
+        let keys = body.as_ref().map(validate_provider_request).transpose()?;
+        return send(app, method, path, body, keys.unwrap_or_default()).await;
+    }
     if path.starts_with(PROJECT) {
         return project(app, path, body.unwrap_or_else(|| serde_json::json!({}))).await;
     }
@@ -1011,6 +1036,7 @@ mod tests {
             for assistant in ["hermes", "openclaw"] {
                 let path = path
                     .replace("{id}", "a-1")
+                    .replace("{provider}", "own-example")
                     .replace("{assistant}", assistant);
                 assert!(route(method, &path).is_some(), "{line}");
             }
@@ -1153,6 +1179,23 @@ mod tests {
         assert!(route("GET", "/v1/assistants").is_some());
         assert!(route("POST", "/v1/assistants/other/reply").is_none());
         assert!(route("GET", "/v1/assistants/hermes").is_none());
+    }
+
+    #[test]
+    fn a_new_provider_carries_only_its_fields_and_its_key_never_comes_back() {
+        let valid = serde_json::json!({"name":"Groq","url":"https://api.groq.com/openai/v1","key":"gsk-12345678","models":[]});
+        assert_eq!(validate_provider_request(&valid).unwrap(), ["gsk-12345678"]);
+        for (field, value) in [
+            ("headers", serde_json::json!({})),
+            ("key", serde_json::json!(1)),
+            ("models", serde_json::json!("all")),
+        ] {
+            let mut body = valid.clone();
+            body[field] = value;
+            assert!(validate_provider_request(&body).is_err(), "{field}");
+        }
+        assert!(route("DELETE", "/v1/providers/own-groq").is_some());
+        assert!(route("DELETE", "/v1/providers/openai").is_none());
     }
 
     #[test]

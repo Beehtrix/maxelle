@@ -19,6 +19,7 @@ import {
   type ModelContext,
   type ModelMessage,
   type ModelTurn,
+  type ToolAccess,
 } from './registry.js';
 
 const safeFetch: typeof fetch = (url, init) => fetch(url, { ...init, redirect: 'error' });
@@ -120,6 +121,94 @@ async function searched(
   return text;
 }
 
+type More = Partial<OpenAI.Chat.ChatCompletionCreateParamsNonStreaming>;
+/** Some servers send the reasoning beside the words. The typings of the SDK do not know it. */
+const reasoningIn = (part: object | null | undefined): string => {
+  const { reasoning_content: long, reasoning: short } = (part ?? {}) as Record<string, unknown>;
+  return typeof long === 'string' ? long : typeof short === 'string' ? short : '';
+};
+
+/** Lets the model call tools until it answers. */
+export async function withTools(
+  client: OpenAI,
+  model: string,
+  messages: readonly ModelMessage[],
+  more: More,
+  tools: ToolAccess,
+  { signal, onThought }: { signal: AbortSignal; onThought: ModelContext['onThought'] | undefined },
+): Promise<string> {
+  const thoughts = thinkingAloud(onThought);
+  const thread: OpenAI.Chat.ChatCompletionMessageParam[] = messages.map(seen);
+  for (let round = 0; round < maxToolRounds; round++) {
+    const { choices } = await client.chat.completions.create(
+      {
+        ...more,
+        model,
+        messages: thread,
+        tools: tools.list.map(({ name, description, inputSchema }) => ({
+          type: 'function' as const,
+          function: { name, description, parameters: inputSchema },
+        })),
+      },
+      { signal },
+    );
+    const message = choices[0]?.message;
+    const calls = message?.tool_calls ?? [];
+    if (!message || !calls.length) return message?.content || message?.refusal || '';
+    thoughts.add(reasoningIn(message));
+    thoughts.add(message.content ?? '');
+    thread.push(message);
+    const images: string[] = [];
+    for (const call of calls) {
+      const made = call.type === 'function' ? call.function : undefined;
+      const result = await tools.call(made?.name ?? '', decodeArguments(made?.arguments ?? ''));
+      thread.push({ role: 'tool', tool_call_id: call.id, content: result.text });
+      if (result.image) images.push(result.image);
+    }
+    for (const image of images)
+      thread.push({
+        role: 'user',
+        content: [{ type: 'image_url', image_url: { url: jpeg + image } }],
+      });
+    dropOldViews(thread);
+  }
+  throw new Error('The task took too many steps.');
+}
+
+/** One reply without tools, reported as it grows when somebody listens. */
+export async function spoken(
+  client: OpenAI,
+  model: string,
+  messages: readonly ModelMessage[],
+  more: More,
+  {
+    signal,
+    onText,
+    onThought,
+  }: {
+    signal: AbortSignal;
+    onText: ModelContext['onText'] | undefined;
+    onThought?: ModelContext['onThought'] | undefined;
+  },
+): Promise<string> {
+  const request = { ...more, model, messages: messages.map(seen) };
+  if (!onText) {
+    const output = await client.chat.completions.create({ ...request, stream: false }, { signal });
+    const message = output.choices[0]?.message;
+    return message?.content || message?.refusal || '';
+  }
+  let text = '';
+  const thoughts = thinkingAloud(onThought);
+  const parts = await client.chat.completions.create({ ...request, stream: true }, { signal });
+  for await (const { choices } of parts) {
+    const delta = choices[0]?.delta;
+    thoughts.grow(reasoningIn(delta));
+    const grown = delta?.content || delta?.refusal;
+    if (grown) onText((text += grown));
+  }
+  return text;
+}
+
 export function openaiAdapter(load: OpenAILoader = () => import('openai')): ModelAdapter {
   return {
     id: 'openai',
@@ -136,49 +225,17 @@ export function openaiAdapter(load: OpenAILoader = () => import('openai')): Mode
         fetch: patientFetch,
         maxRetries: 0,
       });
-      if (tools) {
-        const thoughts = thinkingAloud(onThought);
-        const thread: OpenAI.Chat.ChatCompletionMessageParam[] = messages.map(seen);
-        for (let round = 0; round < maxToolRounds; round++) {
-          const { choices } = await client.chat.completions.create(
-            {
-              model,
-              messages: thread,
-              store: false,
-              max_completion_tokens: reasons(model) ? 16_384 : 4096,
-              ...(effort && reasons(model) ? { reasoning_effort: effort } : {}),
-              parallel_tool_calls: false,
-              tools: tools.list.map(({ name, description, inputSchema }) => ({
-                type: 'function' as const,
-                function: { name, description, parameters: inputSchema },
-              })),
-            },
-            { signal },
-          );
-          const message = choices[0]?.message;
-          const calls = message?.tool_calls ?? [];
-          if (!message || !calls.length) return message?.content || message?.refusal || '';
-          thoughts.add(message.content ?? '');
-          thread.push(message);
-          const images: string[] = [];
-          for (const call of calls) {
-            const made = call.type === 'function' ? call.function : undefined;
-            const result = await tools.call(
-              made?.name ?? '',
-              decodeArguments(made?.arguments ?? ''),
-            );
-            thread.push({ role: 'tool', tool_call_id: call.id, content: result.text });
-            if (result.image) images.push(result.image);
-          }
-          for (const image of images)
-            thread.push({
-              role: 'user',
-              content: [{ type: 'image_url', image_url: { url: jpeg + image } }],
-            });
-          dropOldViews(thread);
-        }
-        throw new Error('The task took too many steps.');
-      }
+      const more = {
+        store: false,
+        // Thinking counts towards this limit and would otherwise leave no room for the reply.
+        max_completion_tokens: reasons(model) ? 16_384 : 4096,
+        ...(effort && reasons(model) ? { reasoning_effort: effort } : {}),
+      };
+      if (tools)
+        return withTools(client, model, messages, { ...more, parallel_tool_calls: false }, tools, {
+          signal,
+          onThought,
+        });
       if (onSearch) {
         try {
           return await searched(client, { model, messages, effort }, { signal, onText, onSearch });
@@ -187,30 +244,7 @@ export function openaiAdapter(load: OpenAILoader = () => import('openai')): Mode
           if (!(error instanceof OpenAI.BadRequestError)) throw error;
         }
       }
-      const request = {
-        model,
-        messages: messages.map(seen),
-        store: false,
-        // Thinking counts towards this limit and would otherwise leave no room for the reply.
-        max_completion_tokens: reasons(model) ? 16_384 : 4096,
-        ...(effort && reasons(model) ? { reasoning_effort: effort } : {}),
-      };
-      if (onText) {
-        let text = '';
-        const parts = await client.chat.completions.create(
-          { ...request, stream: true },
-          { signal },
-        );
-        for await (const { choices } of parts) {
-          const delta = choices[0]?.delta;
-          const more = delta?.content || delta?.refusal;
-          if (more) onText((text += more));
-        }
-        return text;
-      }
-      const output = await client.chat.completions.create(request, { signal });
-      const message = output.choices[0]?.message;
-      return message?.content || message?.refusal || '';
+      return spoken(client, model, messages, more, { signal, onText });
     },
   };
 }

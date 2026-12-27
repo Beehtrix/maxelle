@@ -520,7 +520,7 @@ export async function accountLogout(provider: AccountProvider): Promise<void> {
 export async function listModels(provider: string): Promise<ModelOption[]> {
   const value = await integrationRequest('POST', '/v1/models/list', { provider });
   if (!record(value) || !Array.isArray(value.models)) return unexpected('model list');
-  return value.models.slice(0, 200).map((model: unknown) => {
+  return value.models.slice(0, 1000).map((model: unknown) => {
     if (!record(model) || typeof model.id !== 'string' || typeof model.name !== 'string')
       return unexpected('model list');
     return {

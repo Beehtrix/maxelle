@@ -1,4 +1,11 @@
-import type { Effort, ModelChoice, Room, Workspace } from '@maxelle/core';
+import {
+  isLocalAddress,
+  isOwnProvider,
+  type Effort,
+  type ModelChoice,
+  type Room,
+  type Workspace,
+} from '@maxelle/core';
 import { button, escapeText as e } from '@maxelle/design-system';
 import {
   accountLimits,
@@ -15,7 +22,8 @@ import type { ModelList } from './accounts.js';
 import { effortNames, modelLine, nameOf } from './model-line.js';
 import { limitsView } from './views/limits.js';
 import { modelList, shortName } from './views/model-list.js';
-import { providerIds } from './views/models.js';
+import { allProviderIds } from './views/models.js';
+import { addedProviders } from './added-providers.js';
 import { focusSelector, restoreFocus } from './focus.js';
 import { contextUsage, type ContextUsage } from './conversation-context.js';
 
@@ -122,6 +130,8 @@ export function createModelPanel(ctx: ModelPanelContext) {
     if (id === 'gemini' && !ctx.hasKey(id)) return 'Add a Gemini API key first.';
     if (id === 'maxelle' && !ctx.hasKey(id))
       return 'The plan quota is part of Premium and Ultimate.';
+    if (isOwnProvider(id) && !addedProviders.of(id)?.ready)
+      return `${nameOf(id)} is not connected on this computer.`;
     if (id !== 'codex-sdk' && id !== 'claude-sdk') return '';
     if (statuses && statuses[id].state !== 'signed-in')
       return `You are not signed in to ${nameOf(id)}.`;
@@ -132,7 +142,7 @@ export function createModelPanel(ctx: ModelPanelContext) {
 
   /** A local model is offered only when there is one, or when it is the choice already made. */
   function groups() {
-    return providerIds
+    return allProviderIds()
       .filter((id) => !reason(id))
       .filter((id) => {
         const list = lists.get(id);
@@ -197,7 +207,8 @@ export function createModelPanel(ctx: ModelPanelContext) {
     if (paid === 'codex-sdk') return limitsView(limits);
     if (paid === 'maxelle')
       return '<p class="hint">Replies use your Maxelle plan. Usage in Settings shows what is left.</p>';
-    return paid === 'ollama'
+    const { url = '' } = addedProviders.of(paid) ?? {};
+    return paid === 'ollama' || isLocalAddress(url)
       ? ''
       : '<p class="hint">You pay for what you use, so there is no plan limit to show.</p>';
   }
@@ -325,7 +336,7 @@ export function createModelPanel(ctx: ModelPanelContext) {
     statuses = await accountStatuses().catch(() => statuses);
     asked = true;
     draw();
-    await Promise.all(providerIds.map((id) => load(id)));
+    await Promise.all(allProviderIds().map((id) => load(id)));
   }
 
   async function pick(choice?: ModelChoice) {

@@ -11,7 +11,8 @@ import {
   folderRunning,
 } from './folder-card.js';
 import { listCard } from './list-card.js';
-import { providerNames } from './models.js';
+import { labelOf } from './models.js';
+import { providerCard } from './provider-card.js';
 import {
   chatTitles,
   fromLine,
@@ -424,7 +425,7 @@ const companies: Record<string, string> = {
 export function thread(
   s: Workspace,
   room: Room,
-  { connects, look, since, social, folders, permits }: UIState,
+  { connects, look, since, social, folders, permits, offers }: UIState,
 ) {
   const from = firstShown(room, since);
   const last = room.messages.length - 1;
@@ -489,6 +490,7 @@ export function thread(
         planCard(s, m) +
         automationCard(s, m) +
         connectCard(m, connects?.of(m.id)) +
+        providerCard(s, m, offers) +
         meetingCard(m) +
         folderAskCard(m, agent?.name ?? 'This agent', !!folders?.of(room.id)?.folder) +
         actCard(m, m.act?.question, { post: social?.post(m.id), look }) +
@@ -632,7 +634,7 @@ export function roomView(s: Workspace, room: Room, ui: UIState) {
     (consent && folder?.folder
       ? folderConsentCard(
           folder.folder.name,
-          companies[consent.provider] ?? providerNames[consent.provider] ?? consent.provider,
+          companies[consent.provider] ?? labelOf(consent.provider),
         )
       : '') +
     '</div><div class="to-latest"><button type="button" class="jx-button" data-action="to-latest" data-id="" aria-label="Go to the latest message" hidden>' +

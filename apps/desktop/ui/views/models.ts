@@ -9,6 +9,7 @@ import {
   type ModelList,
 } from '../accounts.js';
 import type { AccountLimits, AccountStatuses, KeyProvider } from '../../bridge/platform.js';
+import { addedName, addedProviders, addedSharing } from '../added-providers.js';
 import { act } from './activity.js';
 import { limitsView, reachedLine } from './limits.js';
 
@@ -38,6 +39,9 @@ export const providerNames: Record<string, string> = {
   ollama: 'On this computer',
   maxelle: 'Plan quota',
 };
+/** What a provider is called, also one the person added. */
+export const labelOf = (provider: string): string =>
+  providerNames[provider] ?? addedName(provider) ?? provider;
 export const fallbackModel = (provider: string) =>
   providerDescriptors.find((entry) => entry.id === provider)?.defaultModel ?? '';
 
@@ -56,9 +60,14 @@ const included = [
 ] as const;
 /** Every provider, in the order they are offered. The local one has no card of its own. */
 export const providerIds: readonly string[] = [included[0], ...cards.map(([id]) => id), 'ollama'];
+/** With the ones the person added at the end. */
+export const allProviderIds = (): readonly string[] => [
+  ...providerIds,
+  ...addedProviders.all().map(({ id }) => id),
+];
 /** Without a paid plan the models of the account are not mentioned at all. */
 export const offeredIds = (state: ChooserState): readonly string[] =>
-  state.maxelle ? providerIds : providerIds.filter((id) => id !== included[0]);
+  allProviderIds().filter((id) => state.maxelle || id !== included[0]);
 export const providerPayers: Record<string, string> = Object.fromEntries([
   included,
   ...cards,
@@ -86,6 +95,9 @@ export const sharing: Record<string, string> = {
   maxelle:
     'Sending a message shares your profile, the selected agent’s instructions and recent conversation with OpenAI or Anthropic, through Maxelle’s server and the Vercel AI Gateway. None of them may keep it or train on it.',
 };
+
+export const sharingOf = (provider: string): string =>
+  sharing[provider] ?? (addedName(provider) ? addedSharing(provider) : '');
 
 interface AccountRow {
   /** Takes the place of the hint under the name. */

@@ -57,8 +57,8 @@ test('the phone takes over with its own key after a failure', async () => {
   expect(screen.getByText('Done.')).toBeTruthy();
 });
 
-test('an agent on a local model never answers through the cloud', async () => {
-  const local = setAgentModel(said(), 'maxelle', { provider: 'ollama', model: 'llama3.2' });
+test.each(['ollama', 'own-groq'])('an agent on %s never answers through the cloud', async (id) => {
+  const local = setAgentModel(said(), 'maxelle', { provider: id, model: 'llama3.2' });
   const start = { ...local, settings: { ...local.settings, provider: 'anthropic' } };
   const { phone } = await show(start, { 'key.anthropic': 'sk-ant-test-key' });
   await phone.services.answer('r', ['maxelle'], true);

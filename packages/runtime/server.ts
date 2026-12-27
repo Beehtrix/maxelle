@@ -35,6 +35,8 @@ import { maxelleAdapter } from './maxelle-models.js';
 import { maxelleModels, maxelleSays } from '../sync/models.js';
 import { createFiles } from './files.js';
 import { createLocalModels } from './local-models.js';
+import { createOwnProviders, notAgreed, type OwnProviders } from './own-providers.js';
+import { isOwnProvider } from '../core/provider-offer.js';
 import { createLocalOllama } from './local-ollama.js';
 import { createLiveCalls } from './calls.js';
 import { serveLocal } from './local-routes.js';
@@ -56,22 +58,27 @@ const profiles = {
   environment: accountEnvironment,
   codexStore,
 };
-const registry = createRegistry([
-  openaiAdapter(),
-  geminiAdapter(),
-  ollamaAdapter(),
-  claudeAdapter(undefined, profiles),
-  codexAdapter(undefined, profiles),
-  maxelleAdapter({
-    models: (body, signal) => {
-      if (!personal) throw new Error(maxelleSays.signIn);
-      return personal.models(body, signal).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 401) throw new Error(maxelleSays.signIn);
-        throw error;
-      });
-    },
-  }),
-]);
+let own: OwnProviders | undefined;
+const registry = createRegistry(
+  [
+    openaiAdapter(),
+    geminiAdapter(),
+    ollamaAdapter(),
+    claudeAdapter(undefined, profiles),
+    codexAdapter(undefined, profiles),
+    maxelleAdapter({
+      models: (body, signal) => {
+        if (!personal) throw new Error(maxelleSays.signIn);
+        return personal.models(body, signal).catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 401)
+            throw new Error(maxelleSays.signIn);
+          throw error;
+        });
+      },
+    }),
+  ],
+  (id) => (isOwnProvider(id) ? own?.adapter(id) : undefined),
+);
 const shutdown = new AbortController();
 
 // Only errors composed locally may cross the HTTP boundary. SDK errors can
@@ -93,6 +100,7 @@ const publicErrors = new Set([
   'Invalid message in conversation.',
   'Provider returned no usable text.',
   'Unknown provider.',
+  notAgreed,
   'The task took too many steps.',
   'Invalid provider or model.',
   cannotSee,
@@ -163,15 +171,21 @@ async function listModels(input: JsonObject): Promise<{ models: ModelOption[] }>
     signal,
     ...(typeof input.apiKey === 'string' ? { apiKey: input.apiKey } : {}),
   };
-  const list = {
-    openai: () => openaiModels(context),
-    gemini: () => geminiModels(context),
-    ollama: () => ollamaModels(context),
-    maxelle: async () => maxelleModels.map((model) => ({ ...model, efforts: [...model.efforts] })),
-    'claude-sdk': () => claudeModels(context),
-    'codex-sdk': async () =>
-      decodeCodexModels(await accounts.codexRequest('model/list', { limit: 100 })),
-  }[String(input.provider)];
+  const provider = String(input.provider);
+  const added = own;
+  const list =
+    isOwnProvider(provider) && added
+      ? () => added.models(provider, signal)
+      : {
+          openai: () => openaiModels(context),
+          gemini: () => geminiModels(context),
+          ollama: () => ollamaModels(context),
+          maxelle: async () =>
+            maxelleModels.map((model) => ({ ...model, efforts: [...model.efforts] })),
+          'claude-sdk': () => claudeModels(context),
+          'codex-sdk': async () =>
+            decodeCodexModels(await accounts.codexRequest('model/list', { limit: 100 })),
+        }[provider];
   if (!list) throw new ApiError(400, 'Unknown provider.');
   try {
     return { models: await list() };
@@ -180,7 +194,7 @@ async function listModels(input: JsonObject): Promise<{ models: ModelOption[] }>
       throw new ApiError(400, error.message);
     throw new ApiError(
       503,
-      input.provider === 'ollama'
+      provider === 'ollama'
         ? 'Ollama is not running on this computer.'
         : 'Could not load the model list.',
     );
@@ -290,6 +304,8 @@ const server = await startServer({
   },
   cloud,
   assistants: createAssistants,
+  providers: ({ vault, dataDir }) =>
+    (own = createOwnProviders({ vault, path: join(dirname(dataDir), 'providers.json') })),
   approvals: createApprovals,
   watch,
   files,

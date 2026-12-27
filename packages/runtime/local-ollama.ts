@@ -14,6 +14,9 @@ interface Client {
   abort(): void;
 }
 
+/** The public library, which answers without an account. */
+const library = 'https://registry.ollama.ai';
+
 export interface OllamaState {
   running: boolean;
   models: { name: string; bytes: number }[];
@@ -25,7 +28,10 @@ const load = async (): Promise<Client> => {
   return new Ollama({ host }) as unknown as Client;
 };
 
-export function createLocalOllama(open: () => Promise<Client> = load) {
+export function createLocalOllama(
+  open: () => Promise<Client> = load,
+  ask: typeof fetch = (url, init) => fetch(url, { ...init, redirect: 'error' }),
+) {
   let pull: (NonNullable<OllamaState['pull']> & { client: Client }) | undefined;
 
   const model = (value: unknown): string => {
@@ -67,6 +73,22 @@ export function createLocalOllama(open: () => Promise<Client> = load) {
       } catch {
         return { running: false, models: [], ...(shown ? { pull: shown } : {}) };
       }
+    },
+    /** How much a model of the library would download. */
+    async size(name: unknown): Promise<number> {
+      const [path = '', tag = 'latest'] = model(name).split(':');
+      const refused = new ApiError(404, 'The Ollama library has no such model.');
+      if (path.split('/').length > 2 || path.includes('..')) throw refused;
+      const full = path.includes('/') ? path : 'library/' + path;
+      const response = await ask(`${library}/v2/${full}/manifests/${tag}`, {
+        headers: { accept: 'application/vnd.docker.distribution.manifest.v2+json' },
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => {
+        throw new ApiError(502, 'Could not reach the Ollama library. Check your connection.');
+      });
+      if (!response.ok) throw refused;
+      const { layers } = (await response.json()) as { layers?: { size?: unknown }[] };
+      return (layers ?? []).reduce((sum, { size }) => sum + (Number(size) || 0), 0);
     },
     async pull(name: unknown): Promise<void> {
       const wanted = model(name);

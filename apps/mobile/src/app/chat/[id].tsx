@@ -417,6 +417,9 @@ function Bubble({
         />
       ) : null}
       {message.permit && !message.control ? <PermitCard roomId={roomId} message={message} /> : null}
+      {message.provider?.state === 'asked' ? (
+        <T kind="small">Open this chat on your computer to add {message.provider.name}.</T>
+      ) : null}
       {plan && plan.state !== 'proposed' ? (
         <Card>
           <T kind="label" accessibilityRole="header">

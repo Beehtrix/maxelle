@@ -2,6 +2,8 @@ import { escapeText as e } from '@maxelle/design-system';
 import { act } from './activity.js';
 
 export interface LocalState {
+  /** Bytes of memory of this computer. */
+  memory?: number;
   models: {
     id: string;
     name: string;

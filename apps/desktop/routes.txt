@@ -87,6 +87,9 @@ POST /v1/cloud/input
 POST /v1/cloud/disconnect
 GET /v1/control/{id}
 GET /v1/drafts/{id}
+GET /v1/providers
+POST /v1/providers
+DELETE /v1/providers/{provider}
 GET /v1/assistants
 POST /v1/assistants/{assistant}
 DELETE /v1/assistants/{assistant}

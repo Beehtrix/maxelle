@@ -21,4 +21,4 @@ How Maxelle treats what it knows and what it may do. The [privacy policy](https:
 
 ## What a cloud model receives
 
-A cloud provider receives your profile, the agent's instructions and the recent messages of that room. When an agent uses a connected tool, it also receives the result. While a task runs in the browser or another app, it receives the text on that page or window, and a picture when text is not enough.
+A cloud provider, built in or added by you, receives your profile, the agent's instructions and the recent messages of that room. When an agent uses a connected tool, it also receives the result. While a task runs in the browser or another app, it receives the text on that page or window, and a picture when text is not enough.

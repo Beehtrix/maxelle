@@ -1,4 +1,4 @@
-import { filesInProgress, type Agent } from '@maxelle/core';
+import { filesInProgress, providerMark, type Agent } from '@maxelle/core';
 import type { Draft } from '@maxelle/desktop-platform';
 import type { ThreadFollow } from './thread-follow.js';
 import { renderMarkdown } from './markdown.js';
@@ -6,7 +6,7 @@ import { ghostCards } from './views/file-card.js';
 
 const pollMs = 120;
 const frameMs = 32;
-const marks = ['```maxelle-', '~~~~maxelle-'];
+const marks = ['```maxelle-', '~~~~maxelle-', providerMark];
 
 /** Blocks for the app come at the end of a reply. Not even their first characters may show. */
 export function visibleDraft(written: string): string {

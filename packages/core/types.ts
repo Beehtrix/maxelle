@@ -14,6 +14,7 @@ import type { LiveGrant } from './live.js';
 import type { MessageConnect } from './connect-offer.js';
 import type { MessageNearby } from './nearby-offer.js';
 import type { MessagePermit } from './permit-offer.js';
+import type { MessageProvider } from './provider-offer.js';
 import type { DeviceServices } from './services.js';
 import type { MessageAutomation } from './automation-offer.js';
 import type { Block } from './flow.js';
@@ -104,6 +105,7 @@ export interface Message {
   connect?: MessageConnect;
   nearby?: MessageNearby;
   permit?: MessagePermit;
+  provider?: MessageProvider;
   meeting?: MessageMeeting;
   folder?: FolderAsk;
   act?: MessageAct;

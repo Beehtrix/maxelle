@@ -1,5 +1,5 @@
 import { modelFor, type Effort, type Workspace } from '@maxelle/core';
-import { providerNames } from './views/models.js';
+import { labelOf } from './views/models.js';
 import { otherAssistant } from '@maxelle/providers/catalog';
 
 export const effortNames: Record<Effort | '', string> = {
@@ -10,8 +10,7 @@ export const effortNames: Record<Effort | '', string> = {
   high: 'High',
 };
 const shortNames: Record<string, string> = { openai: 'OpenAI', gemini: 'Gemini', ollama: 'Local' };
-export const nameOf = (provider: string) =>
-  shortNames[provider] ?? providerNames[provider] ?? provider;
+export const nameOf = (provider: string) => shortNames[provider] ?? labelOf(provider);
 
 /** One line under the menu entry, so the current choice is visible without opening the panel. */
 export function modelLine(state: Workspace, agentId: string): string {

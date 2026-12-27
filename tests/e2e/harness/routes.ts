@@ -9,6 +9,7 @@ export const routeList = readFileSync(
 
 const holders: Record<string, RegExp> = {
   '{id}': /^(\{\}|[a-z0-9][a-z0-9_-]{0,62})$/,
+  '{provider}': /^(\{\}|own-[a-z0-9-]+)$/,
   '{assistant}': /^(\{\}|hermes|openclaw)$/,
 };
 const part = (listed: string, given: string | undefined) =>

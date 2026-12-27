@@ -30,10 +30,11 @@ test('local routes want the control token and leave every other path to the serv
   assert.equal((await ask('/v1/local/models')).status, 401);
   assert.equal((await ask('/v1/local/models', { authorization: 'Bearer secreT' })).status, 401);
   assert.equal((await ask('/v1/local/models', { ...allowed, origin: 'http://x' })).status, 403);
-  assert.deepEqual(await (await ask('/v1/local/models', allowed)).json(), {
-    models: [],
-    ollama: { running: false, models: [] },
-  });
+  const { memory, ...found } = (await (await ask('/v1/local/models', allowed)).json()) as {
+    memory: number;
+  };
+  assert.ok(memory > 0);
+  assert.deepEqual(found, { models: [], ollama: { running: false, models: [] } });
   await ask('/v1/local/models/privacy', allowed, { action: 'download' });
   assert.deepEqual(done, ['download privacy']);
   assert.equal((await ask('/v1/local/models/privacy', allowed, { action: 'x' })).status, 400);
@@ -77,4 +78,24 @@ test('a pull counts its parts, one at a time, and models in the cloud are refuse
   ollama.stop();
   assert.equal(aborted, true);
   assert.equal((await ollama.state()).pull, undefined);
+});
+
+test('the size of a model comes from the library, and nothing else is asked', async () => {
+  const asked: string[] = [];
+  const ollama = createLocalOllama(undefined, async (url) => {
+    asked.push(url as string);
+    return String(url).includes('none')
+      ? new Response('{}', { status: 404 })
+      : Response.json({ layers: [{ size: 3 }, { size: 4 }, {}] });
+  });
+  assert.equal(await ollama.size('qwen3.5:4b'), 7);
+  assert.equal(await ollama.size('team/tuned'), 7);
+  assert.deepEqual(asked, [
+    'https://registry.ollama.ai/v2/library/qwen3.5/manifests/4b',
+    'https://registry.ollama.ai/v2/team/tuned/manifests/latest',
+  ]);
+  await assert.rejects(ollama.size('none'), /has no such model/);
+  await assert.rejects(ollama.size('../../x'), /runs on this computer/);
+  await assert.rejects(ollama.size('big:1t-cloud'), /runs on this computer/);
+  assert.equal(asked.length, 3);
 });

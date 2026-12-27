@@ -109,6 +109,8 @@ export interface ServerOptions {
   vaultKey?: Buffer;
   account?: (parts: AccountParts) => PersonalAccount;
   assistants?: (parts: { vault: Vault; dataDir: string }) => AssistantEndpoints;
+  /** Model providers the person added. */
+  providers?: (parts: { vault: Vault; dataDir: string }) => ProviderEndpoints;
   /** Phones that may approve from afar. Their secrets stay in the vault. */
   approvals?: (parts: { vault: Vault; durable: boolean }) => ApprovalEndpoints;
   watch?: PhoneWatch;
@@ -162,6 +164,11 @@ interface AssistantEndpoints {
     stop: AbortSignal,
     onText: (text: string) => void,
   ): Promise<object>;
+}
+interface ProviderEndpoints {
+  list(): object;
+  save(input: JsonObject): Promise<object>;
+  remove(id: string): void;
 }
 /** Speech on this computer. */
 interface LocalVoice {
@@ -346,6 +353,7 @@ export async function startServer({
   vaultKey,
   account: openAccount,
   assistants: openAssistants,
+  providers: openProviders,
   approvals: openApprovals,
   watch,
   files,
@@ -360,6 +368,7 @@ export async function startServer({
   const registry = createConnectorRegistry(connectorManifests);
   const store = openStore(dataDir, registry, vaultKey);
   const assistants = openAssistants?.({ vault: store.vault, dataDir });
+  const providers = openProviders?.({ vault: store.vault, dataDir });
   // Replies that can still be stopped, under their draft id.
   const stops = new Map<string, AbortController>();
   const googleActs = createGoogleActs(googleTransport);
@@ -651,6 +660,16 @@ export async function startServer({
               ),
             ),
           );
+        }
+        if (path === '/v1/providers' && providers) {
+          if (req.method === 'GET') return send(res, 200, providers.list());
+          if (req.method === 'POST')
+            return send(res, 200, await providers.save(asObject(await readBody(req, 32768))));
+        }
+        const added = /^\/v1\/providers\/(own-[a-z0-9-]{1,40})$/.exec(path)?.[1];
+        if (added && req.method === 'DELETE' && providers) {
+          providers.remove(added);
+          return send(res, 200, { ok: true });
         }
         if (path === '/v1/assistants' && req.method === 'GET' && assistants)
           return send(res, 200, { assistants: await assistants.list() });

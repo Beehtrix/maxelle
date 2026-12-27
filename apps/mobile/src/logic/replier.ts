@@ -6,6 +6,7 @@ import {
   extractPermit,
   extractTeam,
   finishPart,
+  isOwnProvider,
   modelFor,
   nearbyResults,
   newId,
@@ -90,6 +91,9 @@ function phoneModel(workspace: Workspace, agentId: string, name: string) {
   // A local model was chosen so that nothing leaves the computer. The cloud must not step in.
   if (own.provider === 'ollama' && workspace.settings.provider !== 'ollama')
     throw new Error(`${name} uses a model on your computer, so only the computer can answer.`);
+  // The phone does not hold the address and the key of a provider added on the computer.
+  if (isOwnProvider(own.provider))
+    throw new Error(`${name} uses a provider of your computer, so only the computer can answer.`);
   // Who gets the data was chosen, so no other provider answers in the place of the plan.
   return isProvider(own.provider) || own.provider === planQuota.id ? own : workspace.settings;
 }

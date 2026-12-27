@@ -27,6 +27,8 @@ import {
   arrivedHere,
   permitGiven,
   permitInstruction,
+  providerInstruction,
+  type ProviderFacts,
   type AskedPermit,
   type ChatRef,
   type ControlTarget,
@@ -174,6 +176,7 @@ export function conversationContext(
     team,
     off = [],
     permits = [],
+    providers,
   }: {
     now?: Date;
     excerpts?: string;
@@ -209,6 +212,8 @@ export function conversationContext(
     off?: readonly ControlTarget[];
     /** Other permissions that are missing here. */
     permits?: readonly AskedPermit[];
+    /** The person may add models here, and this is what there is. */
+    providers?: ProviderFacts | undefined;
   } = {},
 ): ContextMessage[] {
   const participants = room.agentIds
@@ -251,6 +256,9 @@ export function conversationContext(
       : [controlInstruction(targets, searches, off)]),
     ...(permits.length && !excerpts && !task && !meeting && !spoken && !team?.next
       ? [permitInstruction(permits, 'computer')]
+      : []),
+    ...(providers && !excerpts && !task && !meeting && !spoken && !team?.next
+      ? [providerInstruction(providers)]
       : []),
     ...(learningOn(workspace) && !task ? [memoryInstruction(room, notes)] : []),
     'User-provided profile: ' + JSON.stringify(workspace.profile),
