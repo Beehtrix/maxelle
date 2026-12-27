@@ -52,6 +52,7 @@ export class LockScreen {
   #ahead = new Map<string, number>();
   /** The service does not push yet, so it is left alone for a while. */
   #closedUntil = 0;
+  #looking: Promise<void> = Promise.resolve();
   constructor(host: LockHost) {
     this.#host = host;
     try {
@@ -73,7 +74,14 @@ export class LockScreen {
     this.#keep();
   }
 
-  async look(): Promise<void> {
+  /** One after another: a look that overtakes an update on its way would never end that work. */
+  look(): Promise<void> {
+    const next = this.#looking.then(() => this.#look());
+    this.#looking = next.catch(() => {});
+    return next;
+  }
+
+  async #look(): Promise<void> {
     const state = this.#host.state();
     const now = this.#host.now?.() ?? Date.now();
     const waiting = [...core.waitingCards(state), ...core.openQuestions(state)].map(

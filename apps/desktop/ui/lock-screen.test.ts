@@ -172,6 +172,23 @@ test('answers for a phone even when it is quick', async () => {
   assert.doesNotMatch(JSON.stringify(sent), /secret/);
 });
 
+test('an update still on its way does not lose the end that follows', async () => {
+  const { sent, working, set, after } = computer(
+    () => new Promise((resolve) => setTimeout(resolve, 20, { sent: 1 })),
+  );
+  set((state) => ({ ...state, rooms: [team('working', 0)] }));
+  working.add('r1');
+  const first = after(0);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  set((state) => ({ ...state, rooms: [team('done', 2)] }));
+  working.clear();
+  await Promise.all([first, after(5000)]);
+  assert.deepEqual(
+    sent.map(({ event }) => event),
+    ['update', 'end'],
+  );
+});
+
 test('is quiet for an hour where the service does not push', async () => {
   const { sent, working, set, after } = computer(() => {
     throw new Error('Live updates are not set up. (503)');

@@ -8,7 +8,9 @@ export interface LocalService {
   token: string;
 }
 
-const steps = ['sync', 'keep', 'documents', 'documents-keep', 'notify', 'file'].join('|');
+const steps = ['sync', 'keep', 'documents', 'documents-keep', 'notify', 'activity', 'file'].join(
+  '|',
+);
 const allowed: readonly RegExp[] = [
   new RegExp(`^POST /v1/account/(${steps})$`),
   /^GET \/v1\/(account|accounts|accounts\/limits|integrations|inbox|approvals|social|assistants|local\/models)$/,

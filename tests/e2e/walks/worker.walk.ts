@@ -116,6 +116,10 @@ walk('Maxelle works in the cloud while the computer is off, and leaves nothing',
     const state = (await cloud.worker('ann', { step: 'state' })) as { on: boolean; state: string };
     assert.deepEqual([state.on, state.state], [true, 'off']);
     const used = new Set(cloud.state.byWorker);
+    assert.ok(used.has('/api/activities'));
+    const told = cloud.state.told.map(({ event, state }) => [event, state?.phase]);
+    assert.deepEqual(told.at(-1), ['end', 'done']);
+    assert.ok(!JSON.stringify(cloud.state.told).includes('Rome'));
     for (const path of ['/api/alerts', '/api/hooks', '/api/billing']) assert.ok(!used.has(path));
     assert.deepEqual(worker.errors, []);
   } finally {

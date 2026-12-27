@@ -44,6 +44,8 @@ export async function fakeCloud() {
     order: undefined as WorkerOrder | undefined,
     /** Paths the worker asked for. */
     byWorker: [] as string[],
+    /** What the phones would be told about work. */
+    told: [] as { event?: string; state?: { phase: string } }[],
     gateway: undefined as Pick<ModelParts, 'key' | 'request'> | undefined,
   };
   // One connection serves everybody here, so nobody's transaction may land inside another's.
@@ -134,6 +136,10 @@ export async function fakeCloud() {
           for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>)
             response.write(chunk);
           return response.end();
+        }
+        if (path === '/api/activities') {
+          state.told.push(input);
+          return answer(response, 200, { sent: 1 });
         }
         if (path === '/api/worker') return answer(response, 200, await worker(works, user, input));
         if (path === '/api/connections')

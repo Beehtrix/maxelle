@@ -349,7 +349,12 @@ const questions = new Questions({
 const pushes = new Pushes((push) => integrationRequest('POST', '/v1/account/notify', { ...push }));
 const lockScreen = new LockScreen({
   state: () => store.current,
-  working: (roomId) => teams.going(roomId) || ui.writing.has(roomId),
+  working: (roomId) =>
+    teams.going(roomId) ||
+    ui.writing.has(roomId) ||
+    core
+      .claimedAsks(store.current, cloud.view.device?.id ?? '')
+      .some((ask) => ask.roomId === roomId && answering.has(ask.messageId)),
   send: (update) => integrationRequest('POST', '/v1/account/activity', { ...update }),
   kept: {
     read: () => localStorage.getItem('maxelle.lock-screen'),
@@ -3718,6 +3723,8 @@ async function answerAsks() {
     if (answering.has(messageId) || ui.busy.has(roomId)) continue;
     answering.add(messageId);
     answeredAt = Date.now();
+    // Not left to the timer, which can miss a quick answer.
+    void lockScreen.look().catch(fail);
     let error: string | undefined;
     try {
       // A document that has no conversation here yet gets the one of the phone.
