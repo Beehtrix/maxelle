@@ -18,7 +18,7 @@ export const operator = {
   numbers: 'KRS 0001270835, NIP 6443603574, REGON 545865206',
 };
 
-const updated = 'Last updated December 25, 2026.';
+const updated = 'Last updated December 27, 2026.';
 
 export function pages({ name, email, address, numbers }: typeof operator): Page[] {
   const contact: Page = {
