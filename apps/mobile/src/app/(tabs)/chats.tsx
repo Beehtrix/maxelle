@@ -1,15 +1,24 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useWorkspace } from '../../services/context';
-import { chatRows, listTime } from '../../logic/views';
-import { ChatMenu, chatActions, useChatToggle, type ChatPage } from '../../ui/chat-menu';
+import { usePhone, useServices, useWorkspace } from '../../services/context';
+import { chatRows, chatSections, listTime, type ChatRow } from '../../logic/views';
+import {
+  ChatMenu,
+  chatActions,
+  GroupMenu,
+  groupActions,
+  useChatToggle,
+  type ChatPage,
+  type GroupPage,
+} from '../../ui/chat-menu';
 import { Button, Empty, Field, Line, Round } from '../../ui/controls';
+import { Icon } from '../../ui/icon';
 import { fromPress, type Origin } from '../../ui/origin';
 import { Face } from '../../ui/portrait';
 import { Screen } from '../../ui/screen';
 import { T } from '../../ui/text';
-import { colors, fonts } from '../../ui/theme';
+import { colors, fonts, target } from '../../ui/theme';
 import { useNow } from '../../ui/use-now';
 
 export default function Chats() {
@@ -22,6 +31,62 @@ export default function Chats() {
   const [menu, setMenu] = useState<{ id: string; page: ChatPage; origin?: Origin | undefined }>();
   const chosen = workspace.rooms.find((room) => room.id === menu?.id);
   const start = () => router.push({ pathname: '/chat/[id]', params: { id: 'new' } });
+  const services = useServices();
+  const { foldedGroups } = usePhone();
+  const sections = chatSections(workspace);
+  const [groupMenu, setGroupMenu] = useState<{
+    id: string;
+    page: GroupPage;
+    origin?: Origin | undefined;
+  }>();
+  const named = workspace.roomGroups?.find((group) => group.id === groupMenu?.id);
+  const list = (shown: ChatRow[]) =>
+    shown.map((row, index) => {
+      const agent = workspace.agents.find((entry) => entry.id === row.agentId);
+      const room = workspace.rooms.find((entry) => entry.id === row.id)!;
+      const marks = [room.pinned ? 'Pinned' : '', room.muted ? 'Muted' : ''].filter(Boolean);
+      return (
+        <View key={row.id}>
+          {index ? <Line /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={[
+              row.title,
+              ...marks,
+              row.unread ? 'unread' : '',
+              listTime(row.at, now),
+              row.preview,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: row.id } })}
+            onLongPress={(event) =>
+              fromPress(event, (origin) => setMenu({ id: row.id, page: 'menu', origin }))
+            }
+            accessibilityActions={chatActions(room)}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+              if (actionName === 'pin' || actionName === 'mute') void toggle(room, actionName);
+              else setMenu({ id: row.id, page: actionName as ChatPage });
+            }}
+            style={styles.row}
+          >
+            <Face agent={agent} size={48} />
+            <View style={{ flex: 1 }}>
+              <T kind="item" style={row.unread ? { fontFamily: fonts.bold } : undefined}>
+                {row.title}
+              </T>
+              <T kind="note" numberOfLines={1}>
+                {row.preview}
+              </T>
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 7 }}>
+              <T kind="small">{[...marks, listTime(row.at, now)].join(' · ')}</T>
+              {row.unread ? <View style={styles.dot} /> : null}
+            </View>
+          </Pressable>
+        </View>
+      );
+    });
 
   return (
     <Screen
@@ -45,54 +110,70 @@ export default function Chats() {
       {workspace.rooms.length && !rows.length ? (
         <Empty title="Nothing found" text="Try another word." />
       ) : null}
-      <View>
-        {rows.map((row, index) => {
-          const agent = workspace.agents.find((entry) => entry.id === row.agentId);
-          const room = workspace.rooms.find((entry) => entry.id === row.id)!;
-          const marks = [room.pinned ? 'Pinned' : '', room.muted ? 'Muted' : ''].filter(Boolean);
-          return (
-            <View key={row.id}>
-              {index ? <Line /> : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={[
-                  row.title,
-                  ...marks,
-                  row.unread ? 'unread' : '',
-                  listTime(row.at, now),
-                  row.preview,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-                onPress={() => router.push({ pathname: '/chat/[id]', params: { id: row.id } })}
-                onLongPress={(event) =>
-                  fromPress(event, (origin) => setMenu({ id: row.id, page: 'menu', origin }))
-                }
-                accessibilityActions={chatActions(room)}
-                onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-                  if (actionName === 'pin' || actionName === 'mute') void toggle(room, actionName);
-                  else setMenu({ id: row.id, page: actionName as ChatPage });
-                }}
-                style={styles.row}
-              >
-                <Face agent={agent} size={48} />
-                <View style={{ flex: 1 }}>
-                  <T kind="item" style={row.unread ? { fontFamily: fonts.bold } : undefined}>
-                    {row.title}
+      {search.trim() ? (
+        <View>{list(rows)}</View>
+      ) : (
+        <View>
+          {list(sections.pinned)}
+          {sections.groups.map((group) => {
+            const open = !foldedGroups.includes(group.id);
+            const unread = !open && group.rows.some((row) => row.unread);
+            const count = group.rows.length;
+            return (
+              <View key={group.id}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    group.name,
+                    count === 1 ? '1 chat' : `${count} chats`,
+                    unread ? 'unread' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                  accessibilityState={{ expanded: open }}
+                  accessibilityActions={groupActions}
+                  onAccessibilityAction={({ nativeEvent: { actionName } }) =>
+                    setGroupMenu({ id: group.id, page: actionName as GroupPage })
+                  }
+                  onPress={() => void services.toggleGroup(group.id).catch(() => {})}
+                  onLongPress={(event) =>
+                    fromPress(event, (origin) =>
+                      setGroupMenu({ id: group.id, page: 'menu', origin }),
+                    )
+                  }
+                  style={styles.group}
+                >
+                  <View style={open ? styles.opened : undefined}>
+                    <Icon name="right" size={16} color={colors.dim} />
+                  </View>
+                  <T kind="label" numberOfLines={1} style={{ flex: 1 }}>
+                    {group.name}
                   </T>
-                  <T kind="note" numberOfLines={1}>
-                    {row.preview}
-                  </T>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 7 }}>
-                  <T kind="small">{[...marks, listTime(row.at, now)].join(' · ')}</T>
-                  {row.unread ? <View style={styles.dot} /> : null}
-                </View>
-              </Pressable>
+                  {unread ? <View testID="unread" style={styles.dot} /> : null}
+                  <T kind="small">{count}</T>
+                </Pressable>
+                {open ? list(group.rows) : null}
+              </View>
+            );
+          })}
+          {sections.groups.length && sections.rest.length ? (
+            <View style={styles.group}>
+              <T kind="label" accessibilityRole="header">
+                No group
+              </T>
             </View>
-          );
-        })}
-      </View>
+          ) : null}
+          {list(sections.rest)}
+        </View>
+      )}
+      {named && groupMenu ? (
+        <GroupMenu
+          group={named}
+          start={groupMenu.page}
+          origin={groupMenu.origin}
+          onClose={() => setGroupMenu(undefined)}
+        />
+      ) : null}
       {chosen && menu ? (
         <ChatMenu
           room={chosen}
@@ -107,5 +188,7 @@ export default function Chats() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 11, minHeight: 70 },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: target },
+  opened: { transform: [{ rotate: '90deg' }] },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.ink },
 });

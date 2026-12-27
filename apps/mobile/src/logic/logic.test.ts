@@ -3,14 +3,20 @@ import assert from 'node:assert/strict';
 import {
   addEvent,
   addTask,
+  createRoom,
+  createRoomGroup,
   createWorkspace,
+  deleteRoomGroup,
+  moveRoom,
+  setRoomPinned,
   setSettings,
   updateTask,
   type Workspace,
 } from '@maxelle/core';
+import { assemble, split } from '../../../../packages/sync/records.js';
 import { alarmLimit, alarms } from './reminders.js';
 import { PhoneStore, type Storage } from './store.js';
-import { chatRows, comingUp, dayLabel, headline, nextUp } from './views.js';
+import { chatRows, chatSections, comingUp, dayLabel, headline, nextUp } from './views.js';
 import { say } from './chat.js';
 
 const now = new Date(2026, 0, 14, 9, 0);
@@ -122,4 +128,34 @@ test('a merged copy is refused when something changed meanwhile', async () => {
   await store.update((workspace) => addTask(workspace, { title: 'typed meanwhile' }));
   assert.equal(await store.replace(before, createWorkspace()), false);
   assert.equal(store.view.workspace.tasks.length, 1);
+});
+
+test('chats are pinned first, then by group, then the rest, and a move syncs', () => {
+  let state = createWorkspace();
+  for (const id of ['a', 'b', 'c'])
+    state = createRoom(state, { id, title: id, agentIds: ['maxelle'] });
+  state = createRoomGroup(state, { id: 'g', name: 'Work' });
+  state = createRoomGroup(state, { id: 'h', name: 'Empty' });
+  state = setRoomPinned(moveRoom(moveRoom(state, 'a', 'g'), 'b', 'g'), 'b', true);
+  const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+  const sections = chatSections(state);
+  assert.deepEqual(ids(sections.pinned), ['b']);
+  assert.deepEqual(
+    sections.groups.map((group) => [group.name, ids(group.rows)]),
+    [
+      ['Work', ['a']],
+      ['Empty', []],
+    ],
+  );
+  assert.deepEqual(ids(sections.rest), ['c']);
+
+  const moved = moveRoom(state, 'c', 'h');
+  const here = assemble(state, split(moved), split(state));
+  assert.equal(here.rooms.find((room) => room.id === 'c')?.groupId, 'h');
+  const gone = assemble(moved, split(deleteRoomGroup(moved, 'h')), split(moved));
+  assert.deepEqual(
+    gone.roomGroups?.map((group) => group.id),
+    ['g'],
+  );
+  assert.equal(gone.rooms.find((room) => room.id === 'c')?.groupId, undefined);
 });

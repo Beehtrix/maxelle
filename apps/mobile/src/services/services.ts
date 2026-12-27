@@ -149,6 +149,8 @@ export interface PhoneState {
   notifyWaiting: boolean;
   /** Show long work on the lock screen. */
   followWork: boolean;
+  /** Groups of conversations closed on this phone. */
+  foldedGroups: string[];
 }
 
 const keyName = (provider: ProviderId) => 'key.' + provider;
@@ -242,6 +244,7 @@ export function createServices(platform: Platform) {
     notifyAnswers: false,
     notifyWaiting: false,
     followWork: true,
+    foldedGroups: [],
   };
   const glance = createGlanceKeeper({
     glance: platform.glance,
@@ -258,10 +261,15 @@ export function createServices(platform: Platform) {
     },
   });
   const savePrefs = (patch: Partial<PhoneState>) => {
-    const { hideTitles, stepsDismissed, works, notifyAnswers, notifyWaiting, followWork } = {
-      ...state,
-      ...patch,
-    };
+    const {
+      hideTitles,
+      stepsDismissed,
+      works,
+      notifyAnswers,
+      notifyWaiting,
+      followWork,
+      foldedGroups,
+    } = { ...state, ...patch };
     return platform.storage.write({
       [prefsKey]: JSON.stringify({
         hideTitles,
@@ -270,6 +278,7 @@ export function createServices(platform: Platform) {
         notifyAnswers,
         notifyWaiting,
         followWork,
+        foldedGroups,
       }),
     });
   };
@@ -668,6 +677,7 @@ export function createServices(platform: Platform) {
       notifyAnswers: prefs.notifyAnswers === true,
       notifyWaiting: prefs.notifyWaiting === true,
       followWork: prefs.followWork !== false,
+      foldedGroups: Array.isArray(prefs.foldedGroups) ? prefs.foldedGroups : [],
       approvers: (await approvals().catch(() => [])).map(({ computer }) => computer),
     });
     // Someone who already uses the app never gets the introduction, also after deleting everything.
@@ -925,6 +935,14 @@ export function createServices(platform: Platform) {
       publish({ hideTitles });
       await remind();
       await glance.refresh();
+    },
+    async toggleGroup(id: string): Promise<void> {
+      const { foldedGroups } = state;
+      const next = foldedGroups.includes(id)
+        ? foldedGroups.filter((group) => group !== id)
+        : [...foldedGroups, id];
+      publish({ foldedGroups: next });
+      await savePrefs({ foldedGroups: next });
     },
     async setFollowWork(followWork: boolean): Promise<void> {
       await savePrefs({ followWork });
