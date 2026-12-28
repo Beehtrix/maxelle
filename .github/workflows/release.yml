@@ -4,7 +4,7 @@ on:
   # Mondays, 7:00 or 8:00 in Warsaw. Runs only from the default branch.
   schedule:
     - cron: '0 6 * * 1'
-    # A second try three hours later. It does nothing once that day has a release.
+    # A second try, which GitHub may start many hours late. It does nothing when a release is fresh.
     - cron: '0 9 * * 1'
   workflow_dispatch:
     inputs:
@@ -54,8 +54,8 @@ jobs:
           go=true
           if [ "$SECOND_TRY" = true ]; then
             last=$(gh release list --exclude-drafts --limit 1 --json publishedAt --jq '.[0].publishedAt // ""')
-            if [ "${last%%T*}" = "$(date -u +%F)" ]; then
-              echo "::notice::Today already has a release."
+            if [[ "$last" > "$(date -u -d '2 days ago' +%FT%TZ)" ]]; then
+              echo "::notice::This week already has a release."
               go=false
             fi
           fi
