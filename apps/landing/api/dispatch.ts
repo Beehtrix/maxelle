@@ -5,6 +5,7 @@ import { sweepObjects } from '../server/documents.ts';
 import { sendPushes } from '../server/expo.ts';
 import { withDatabase } from '../server/http.ts';
 import { documentParts, workerParts } from '../server/service.ts';
+import { sweepVisits } from '../server/visits.ts';
 import { wakeDue } from '../server/worker.ts';
 
 const digest = (text: string) => createHash('sha256').update(text).digest();
@@ -23,6 +24,9 @@ export async function GET(request: Request): Promise<Response> {
     await wakeDue(works).catch(() => console.error('Work in the cloud waits for the next run.'));
   await withDatabase((sql) => sweepActivities(sql)).catch(() =>
     console.error('Old tokens wait to be deleted.'),
+  );
+  await withDatabase((sql) => sweepVisits(sql)).catch(() =>
+    console.error('Old parcels wait to be deleted.'),
   );
   try {
     return Response.json(await withDatabase((sql) => dispatchAlerts(sql, sendPushes)));

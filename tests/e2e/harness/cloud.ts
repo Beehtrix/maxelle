@@ -13,6 +13,7 @@ import {
 } from '../../../apps/landing/server/meeting.testing.js';
 import { withMetering } from '../../../apps/landing/server/metering.js';
 import { limitsFrom, modelChat, type ModelParts } from '../../../apps/landing/server/models.js';
+import { visits } from '../../../apps/landing/server/visits.js';
 import {
   worker,
   workerView,
@@ -149,6 +150,8 @@ export async function fakeCloud() {
             200,
             await alone((sql) => connections(sql, user, input, byWorker)),
           );
+        if (path === '/api/visits')
+          return answer(response, 200, await alone((sql) => visits(sql, user, input, byWorker)));
         if (path === '/api/hooks')
           return answer(response, 200, await alone((sql) => tendHooks(sql, user, input)));
         if (path === '/api/meeting') {
@@ -207,6 +210,8 @@ export async function fakeCloud() {
       return meetingHook(meetings, provider.signed(body), body);
     },
     files: w.store.files,
+    /** For the phone, which has no window here. */
+    visits: (user: string, input: object) => alone((sql) => visits(sql, user, input, false)),
     worker: (user: string, input: object) => worker(works, user, input),
     realtime,
     close: () => {
