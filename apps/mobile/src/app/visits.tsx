@@ -103,14 +103,14 @@ export default function Visits() {
           ))}
         </View>
       ) : null}
-      {list.length || left.length ? (
+      {list.length ? (
         <Button label="Delete all visits" kind="ghost" onPress={() => setErasing(true)} />
       ) : null}
       {chosen ? <Details key={chosen.id} visit={chosen} onClose={() => setOpen('')} /> : null}
       {erasing ? (
         <Confirm
           title="Delete all visits?"
-          text="Every visit and every place you left out. Recording stays on."
+          text="Places you left out stay left out. Recording stays on."
           action="Yes, delete all"
           keep="Keep them"
           onAction={() => void visits.deleteAll()}

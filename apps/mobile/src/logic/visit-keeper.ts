@@ -56,6 +56,8 @@ interface Consents {
   drop: string[];
   /** Computers that have to get a new parcel at once, because something was deleted. */
   resend: string[];
+  /** Turned off, and what is on this phone still has to go. */
+  erase?: boolean;
 }
 interface Kept {
   data: VisitData;
@@ -367,7 +369,7 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
   async function wait(): Promise<void> {
     clearTimeout(timer);
     const agreed = await consents();
-    const pending = agreed.drop.length > 0 || agreed.resend.length > 0;
+    const pending = !!agreed.erase || agreed.drop.length > 0 || agreed.resend.length > 0;
     if (deps.visible() && (pending || agreed.a?.on))
       timer = setTimeout(() => void tick(), pending ? often : rarely);
   }
@@ -376,6 +378,7 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
   async function tick(): Promise<void> {
     if (!platform || store.view.status !== 'ready') return;
     try {
+      await change(wipe);
       let gone = false;
       await edit(async (data, known) => {
         await drain(data, known);
@@ -402,6 +405,16 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
     listed = store.view.workspace.places;
     if (view.on) void tick();
   });
+
+  /** Tried again until all of it is gone. */
+  async function wipe(): Promise<void> {
+    const agreed = await consents();
+    if (!agreed.erase) return;
+    await platform!.recorder.stop();
+    await secrets.delete(secretKey);
+    await platform!.vault.erase();
+    await keepConsents({ ...agreed, erase: false });
+  }
 
   async function stop(ids: readonly string[] | 'all'): Promise<void> {
     await update((agreed) => {
@@ -430,6 +443,7 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
     /** Consent A. The system is asked afterwards, with `allow`. */
     async turnOn(): Promise<void> {
       if (!platform) return;
+      await change(wipe);
       await update((agreed) => {
         agreed.a = consent(true);
       });
@@ -447,13 +461,10 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
       revision++;
       await update((agreed) => {
         agreed.a = consent(false);
+        agreed.erase = true;
       });
-      await change(async () => {
-        await platform.recorder.stop();
-        await secrets.delete(secretKey);
-        await platform.vault.erase();
-        await publish();
-      });
+      await change(() => publish());
+      await change(wipe).catch(() => {});
       await stop('all');
       await wait();
     },
@@ -495,7 +506,8 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
     },
     async deleteAll(): Promise<void> {
       await edit(async (data) => {
-        data.data = noVisits(now().getTime());
+        // What the person told the phone not to notice stays that way.
+        data.data = { ...noVisits(now().getTime()), left: data.data.left };
         data.routine = { state: null, day: data.routine.day, offer: null };
         await platform!.recorder.consume(Number.MAX_SAFE_INTEGER);
         await erased(data);

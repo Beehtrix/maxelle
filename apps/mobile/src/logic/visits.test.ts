@@ -90,6 +90,13 @@ test('arrival and departure of one visit are one record, also with unknown times
     places,
   );
   assert.equal(data.visits[1]!.to, '2030-05-08T11:00');
+  // Leaving one place does not end a visit somewhere else.
+  const elsewhere = {
+    ...raw('2030-05-08T12:00', '2030-05-08T13:00', clinic),
+    arrival: null,
+  };
+  const staying = addVisits(data, [raw('2030-05-08T11:30', null)], places);
+  assert.equal(addVisits(staying, [elsewhere], places), staying);
   // Nothing is known about when it began, and nothing is open.
   const lost = { ...raw('2030-05-09T10:00', '2030-05-09T11:00'), arrival: null };
   assert.equal(addVisits(data, [lost], places), data);

@@ -74,7 +74,7 @@ export function VisitsConsent({ onClose }: { onClose(): void }) {
       <Pressable
         accessibilityRole="checkbox"
         accessibilityLabel="I am 16 or older."
-        accessibilityState={{ checked: adult }}
+        aria-checked={adult}
         onPress={() => setAdult(!adult)}
         style={styles.check}
       >

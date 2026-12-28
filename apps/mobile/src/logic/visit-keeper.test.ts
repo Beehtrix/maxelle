@@ -22,6 +22,7 @@ function phone() {
     started: 0,
     access: 'always' as VisitAccess,
     offline: false,
+    locked: false,
     computers: [{ computer, secret }],
   };
   const posts: { step: string; box: string; sealed?: string }[] = [];
@@ -37,7 +38,10 @@ function phone() {
       vault: {
         read: async () => state.vault,
         write: async (value) => void (state.vault = value),
-        erase: async () => void (state.vault = null),
+        erase: async () => {
+          if (state.locked) throw new Error('locked');
+          state.vault = null;
+        },
       },
       recorder: {
         start: async () => `key-${++state.started}`,
@@ -182,6 +186,17 @@ test('a deletion sends a new parcel at once and tries until it worked', async ()
   assert.equal(made.posts.length, 2);
 });
 
+test('deleting everything keeps the places that are not to be noticed', async () => {
+  const made = await recording();
+  const [first] = made.visits.snapshot().visits;
+  await made.visits.leaveOut(first!.id);
+  const { left } = made.visits.snapshot();
+  assert.equal(left.length, 1);
+  await made.visits.deleteAll();
+  assert.deepEqual(made.visits.snapshot().visits, []);
+  assert.deepEqual(made.visits.snapshot().left, left);
+});
+
 test('a removed place takes its visits, and a new parcel goes', async () => {
   const made = await recording();
   await made.visits.setSending('laptop', true);
@@ -207,6 +222,20 @@ test('turning a switch off drops the row, also after being offline', async () =>
   assert.deepEqual(made.posts, [{ step: 'drop', box }]);
   await made.visits.tick();
   assert.equal(made.posts.length, 1);
+});
+
+test('turning off drops the row and erases later when the phone could not do it now', async () => {
+  const made = await recording();
+  await made.visits.setSending('laptop', true);
+  made.state.locked = true;
+  await made.visits.turnOff();
+  assert.equal(made.visits.snapshot().on, false);
+  assert.deepEqual(made.visits.snapshot().visits, []);
+  assert.equal(made.posts.at(-1)!.step, 'drop');
+  assert.notEqual(made.state.vault, null);
+  made.state.locked = false;
+  await made.visits.tick();
+  assert.equal(made.state.vault, null);
 });
 
 test('a pairing that is gone drops its row', async () => {

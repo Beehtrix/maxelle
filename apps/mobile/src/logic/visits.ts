@@ -97,8 +97,14 @@ function addOne(data: VisitData, raw: RawVisit, places: readonly KnownPlace[]): 
   const { arrival, departure, offset } = raw;
   if (arrival === null) {
     if (departure === null) return data;
+    const left = placeAt(raw, places);
     const open = data.visits
-      .filter((visit) => !visit.to && visit.arrived < departure)
+      .filter(
+        (visit) =>
+          !visit.to &&
+          visit.arrived < departure &&
+          (visit.place ? visit.place === left : nearSpot(raw, visit.at)),
+      )
       .sort((a, b) => b.arrived - a.arrived)[0];
     if (!open) return data;
     return {
