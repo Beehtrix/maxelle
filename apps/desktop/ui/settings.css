@@ -289,6 +289,11 @@
 .acct-card[data-selected] .acct-head > i {
   border: 5.5px solid #ededed;
 }
+.acct-actions {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+}
 .acct-body {
   display: grid;
   order: 2;

@@ -77,6 +77,7 @@ import {
   accountLogin,
   accountCancel,
   accountLogout,
+  accountUse,
   listModels,
   onControlAnswer,
   voiceStart,
@@ -337,6 +338,7 @@ const accounts = new Accounts(
         login: accountLogin,
         cancel: accountCancel,
         logout: accountLogout,
+        use: accountUse,
         models: listModels,
       }
     : undefined,
@@ -2035,7 +2037,8 @@ async function modelAction(action: string, id: string) {
     }
     case 'account-login':
     case 'account-cancel':
-    case 'account-logout': {
+    case 'account-logout':
+    case 'account-use': {
       if (id !== 'codex-sdk' && id !== 'claude-sdk') return;
       if (action === 'account-login') {
         close();
@@ -2046,6 +2049,12 @@ async function modelAction(action: string, id: string) {
       } else if (action === 'account-cancel') {
         await accounts.cancel(id);
         if (!onboardingDraft()) settingsModel = undefined;
+      } else if (action === 'account-use') {
+        close();
+        await accounts.use(id);
+        takesDefault(id);
+        render();
+        await keepModel();
       } else await accounts.logout(id);
       focusProvider(id);
       return;

@@ -170,3 +170,80 @@ test('plan limits keep the share and the reset time, and nothing about the accou
   assert.equal(await accounts.limits(), undefined);
   assert.deepEqual(started, [], 'nobody is signed in, so nothing is asked');
 });
+
+// The person's own Codex: its app-server, which only reads here.
+const ownCodex = `
+const send = (value) => console.log(JSON.stringify(value));
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') send({ id, result: {} });
+  else if (id !== undefined) send({ id, result: { method } });
+});`;
+
+async function withPrograms(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'maxelle-accounts-'));
+  const state = { found: true, version: '1.0.0', signedIn: true, plan: true, billed: false };
+  const signedIn = { codex: { ...state }, claude: { ...state, billed: false } };
+  const asked: string[] = [];
+  const own = join(root, 'own-codex.cjs');
+  await writeFile(own, ownCodex);
+  const host: AccountHost = {
+    start: (provider) => assert.fail('Maxelle started its own CLI for ' + provider),
+    openUrl: () => assert.fail('Opened a page.'),
+    programs: {
+      find: (name) => ({ file: own, command: process.execPath, args: [own], env: { name } }),
+      async inspect(name, fresh) {
+        asked.push(name + (fresh ? ' fresh' : ''));
+        return signedIn[name as 'codex' | 'claude'];
+      },
+    },
+  };
+  const accounts = createAccounts(join(root, 'accounts'), host);
+  t.after(async () => {
+    accounts.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+  return { accounts, signedIn, asked, root };
+}
+
+test('a signed-in program is offered, used after a click and only forgotten', async (t) => {
+  const { accounts, signedIn, root } = await withPrograms(t);
+  assert.equal((await accounts.statuses())['codex-sdk'].program, 'found');
+  assert.equal(await accounts.program('codex-sdk'), undefined, 'Nothing runs before the click.');
+
+  await accounts.use('codex-sdk');
+  assert.deepEqual((await accounts.statuses())['codex-sdk'], {
+    state: 'signed-in',
+    label: 'ChatGPT on this computer',
+    error: '',
+    program: 'used',
+  });
+  assert.ok(await accounts.program('codex-sdk'));
+  assert.equal(await accounts.profile('codex-sdk'), undefined);
+  assert.deepEqual(await accounts.codexRequest('model/list', {}), { method: 'model/list' });
+
+  signedIn.codex.signedIn = false;
+  assert.match((await accounts.statuses())['codex-sdk'].error, /Sign in to Codex on this computer/);
+  await assert.rejects(accounts.program('codex-sdk'), /Sign in to Codex on this computer/);
+  signedIn.codex.signedIn = true;
+
+  // The host fails the test if signing out reaches any CLI.
+  await accounts.logout('codex-sdk');
+  assert.equal(await accounts.program('codex-sdk'), undefined);
+  assert.deepEqual(await readdir(join(root, 'accounts', 'codex')), []);
+});
+
+test('Claude Code on a plan is never offered, and is asked again before every turn', async (t) => {
+  const { accounts, signedIn, asked } = await withPrograms(t);
+  assert.equal((await accounts.statuses())['claude-sdk'].program, undefined);
+  await assert.rejects(accounts.use('claude-sdk'), /API account/);
+
+  signedIn.claude.billed = true;
+  await accounts.use('claude-sdk');
+  asked.length = 0;
+  assert.ok(await accounts.program('claude-sdk'));
+  assert.deepEqual(asked, ['claude fresh']);
+  // Signed in to a plan since.
+  signedIn.claude.billed = false;
+  await assert.rejects(accounts.program('claude-sdk'), /API account/);
+});

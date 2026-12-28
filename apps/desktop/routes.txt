@@ -53,9 +53,11 @@ POST /v1/files/{id}/reveal
 POST /v1/accounts/codex-sdk/login
 POST /v1/accounts/codex-sdk/cancel
 POST /v1/accounts/codex-sdk/logout
+POST /v1/accounts/codex-sdk/use
 POST /v1/accounts/claude-sdk/login
 POST /v1/accounts/claude-sdk/cancel
 POST /v1/accounts/claude-sdk/logout
+POST /v1/accounts/claude-sdk/use
 POST /v1/account/email
 POST /v1/account/otp
 POST /v1/account/password

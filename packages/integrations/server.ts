@@ -42,6 +42,7 @@ export interface AccountControl {
   statuses(): Promise<unknown>;
   limits(): Promise<object | undefined>;
   login(provider: 'codex-sdk' | 'claude-sdk'): Promise<void>;
+  use?(provider: 'codex-sdk' | 'claude-sdk'): Promise<void>;
   cancel(provider: 'codex-sdk' | 'claude-sdk'): Promise<void>;
   logout(provider: 'codex-sdk' | 'claude-sdk'): Promise<void>;
 }
@@ -187,6 +188,7 @@ interface AssistantEndpoints {
     stop: AbortSignal,
     onText: (text: string) => void,
   ): Promise<object>;
+  close?(): void;
 }
 interface ProviderEndpoints {
   list(): object;
@@ -802,21 +804,22 @@ export async function startServer({
           return send(res, 200, await accounts.statuses());
         if (path === '/v1/accounts/limits' && req.method === 'GET' && accounts)
           return send(res, 200, { limits: (await accounts.limits().catch(() => null)) ?? null });
-        const account = /^\/v1\/accounts\/(codex-sdk|claude-sdk)\/(login|cancel|logout)$/.exec(
+        const account = /^\/v1\/accounts\/(codex-sdk|claude-sdk)\/(login|cancel|logout|use)$/.exec(
           path,
         );
         if (account && req.method === 'POST' && accounts) {
           const provider = account[1] === 'codex-sdk' ? 'codex-sdk' : 'claude-sdk';
-          const operation =
-            account[2] === 'login' ? 'login' : account[2] === 'cancel' ? 'cancel' : 'logout';
+          const operation = account[2] as 'login' | 'cancel' | 'logout' | 'use';
           try {
-            await accounts[operation](provider);
+            await accounts[operation]?.(provider);
           } catch {
             throw new ApiError(
               503,
               operation === 'login'
                 ? 'Could not start signing in. Try again.'
-                : 'Could not sign out. Try again.',
+                : operation === 'use'
+                  ? 'Could not use it. Sign in to that program first.'
+                  : 'Could not sign out. Try again.',
             );
           }
           return send(res, 200, { ok: true });

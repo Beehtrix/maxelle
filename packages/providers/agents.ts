@@ -10,6 +10,7 @@ import type {
   TurnOptions,
 } from '@openai/codex-sdk';
 
+import { localCodex } from './local-codex.js';
 import { picturesIn, thinkingAloud, type ModelAdapter, type ModelMessage } from './registry.js';
 
 // The adapter uses only result events and single-turn text. Keeping the ports
@@ -72,7 +73,6 @@ async function isolatedTurn(run: (root: string, work: string) => Promise<string>
   }
 }
 
-/** Profiles created by a sign-in on the vendor's own page. Tokens stay with the vendor CLI. */
 /** A CLI the person installed and signed in to on their own, with what it needs to start. */
 export interface LocalProgram {
   file: string;
@@ -81,8 +81,10 @@ export interface LocalProgram {
   env: Record<string, string>;
 }
 
+/** Profiles created by a sign-in on the vendor's own page. Tokens stay with the vendor CLI. */
 export interface SignedInProfiles {
   profile(provider: 'codex-sdk' | 'claude-sdk'): Promise<string | undefined>;
+  program?(provider: 'codex-sdk' | 'claude-sdk'): Promise<LocalProgram | undefined>;
   withCodex<T>(run: (home: string) => Promise<T>): Promise<T>;
   environment(extra: Record<string, string>): Record<string, string>;
   codexStore: string;
@@ -142,9 +144,10 @@ export function claudeAdapter(
   return {
     id: 'claude-sdk',
     async generate({ model, messages, effort }, { signal, tools, onText, onSearch, onThought }) {
-      const signedIn = await profiles?.profile('claude-sdk');
+      const local = await profiles?.program?.('claude-sdk');
+      const signedIn = local ? undefined : await profiles?.profile('claude-sdk');
       const key = process.env.ANTHROPIC_API_KEY;
-      if (!signedIn && !key) throw new Error('Sign in to Claude in Settings.');
+      if (!local && !signedIn && !key) throw new Error('Sign in to Claude in Settings.');
       const { query } = await load();
       return isolatedTurn(async (root, work) => {
         const abortController = new AbortController();
@@ -190,15 +193,20 @@ export function claudeAdapter(
               // Only asks for the summary. Whether the model thinks stays its own choice.
               ...(onThought ? { extraArgs: { 'thinking-display': 'summarized' } } : {}),
               abortController,
+              ...(local ? { pathToClaudeCodeExecutable: local.file } : {}),
               env: {
-                ...(profiles && signedIn
-                  ? profiles.environment({ CLAUDE_CONFIG_DIR: signedIn })
-                  : {
-                      ...childEnvironment(root),
-                      ...(key ? { ANTHROPIC_API_KEY: key } : {}),
-                      CLAUDE_CONFIG_DIR: root,
-                    }),
-                PATH: [dirname(process.execPath), process.env.PATH ?? ''].join(delimiter),
+                ...(local
+                  ? { ...local.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
+                  : profiles && signedIn
+                    ? profiles.environment({ CLAUDE_CONFIG_DIR: signedIn })
+                    : {
+                        ...childEnvironment(root),
+                        ...(key ? { ANTHROPIC_API_KEY: key } : {}),
+                        CLAUDE_CONFIG_DIR: root,
+                      }),
+                PATH:
+                  local?.env.PATH ??
+                  [dirname(process.execPath), process.env.PATH ?? ''].join(delimiter),
                 // A tool may wait for the person to answer.
                 ...(tools ? { MCP_TOOL_TIMEOUT: String(toolSeconds * 1000) } : {}),
               },
@@ -258,10 +266,61 @@ export function codexAdapter(
   return {
     id: 'codex-sdk',
     async generate({ model, messages, effort }, { apiKey, signal, tools, onSearch, onThought }) {
-      const signedIn = await profiles?.profile('codex-sdk');
+      const local = await profiles?.program?.('codex-sdk');
+      const signedIn = local ? undefined : await profiles?.profile('codex-sdk');
       const key = apiKey ?? process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY;
-      if (!signedIn && !key)
+      if (!local && !signedIn && !key)
         throw new Error('Sign in with ChatGPT or add an OpenAI API key in Settings.');
+      // Codex offers MCP tools only after a search, so naming them saves a wasted turn.
+      const found = tools
+        ? `\nYour tools are ${tools.list.map(({ name }) => name).join(', ')} from the server "maxelle". Find them with one tool_search call first. Use no other tools.`
+        : '';
+      const text = transcript(messages) + found;
+      const savePictures = (root: string) =>
+        Promise.all(
+          picturesIn(messages).map(async ({ data }, index) => {
+            const path = join(root, 'scratch', `picture-${index}.jpg`);
+            await writeFile(path, data, 'base64');
+            return path;
+          }),
+        );
+      const reply = async (events: AsyncIterable<ThreadEvent>) => {
+        const thoughts = thinkingAloud(onThought);
+        let last = '';
+        for await (const event of events) {
+          if (event.type === 'turn.failed') throw new Error(event.error.message);
+          if (event.type !== 'item.completed') continue;
+          const { item } = event;
+          if (item.type === 'web_search') onSearch?.(item.query || 'web');
+          if (item.type === 'reasoning') thoughts.add(item.text);
+          if (item.type !== 'agent_message') continue;
+          thoughts.add(last);
+          last = item.text;
+        }
+        return last;
+      };
+      const limited = (error: unknown) =>
+        limitError(error instanceof Error ? error.message : '') ?? error;
+      if (local)
+        return isolatedTurn(async (root, work) => {
+          try {
+            return await reply(
+              localCodex(local, {
+                model,
+                effort,
+                prompt: text,
+                pictures: await savePictures(root),
+                root,
+                work,
+                signal,
+                search: !!onSearch,
+                ...(tools ? { tools: { url: tools.url, token: tools.token, toolSeconds } } : {}),
+              }),
+            );
+          } catch (error) {
+            throw limited(error);
+          }
+        });
       const { Codex } = await load();
       const turn = async (root: string, work: string, home?: string) => {
         const codex = new Codex({
@@ -305,38 +364,18 @@ export function codexAdapter(
           networkAccessEnabled: false,
           webSearchMode: onSearch ? 'live' : 'disabled',
         });
-        // Codex offers MCP tools only after a search, so naming them saves a wasted turn.
-        const found = tools
-          ? `\nYour tools are ${tools.list.map(({ name }) => name).join(', ')} from the server "maxelle". Find them with one tool_search call first. Use no other tools.`
-          : '';
-        const text = transcript(messages) + found;
-        const pictures = await Promise.all(
-          picturesIn(messages).map(async ({ data }, index) => {
-            const path = join(root, 'scratch', `picture-${index}.jpg`);
-            await writeFile(path, data, 'base64');
-            return { type: 'local_image' as const, path };
-          }),
-        );
+        const pictures = (await savePictures(root)).map((path) => ({
+          type: 'local_image' as const,
+          path,
+        }));
         try {
           const { events } = await thread.runStreamed(
             pictures.length ? [{ type: 'text', text }, ...pictures] : text,
             { signal },
           );
-          const thoughts = thinkingAloud(onThought);
-          let last = '';
-          for await (const event of events) {
-            if (event.type === 'turn.failed') throw new Error(event.error.message);
-            if (event.type !== 'item.completed') continue;
-            const { item } = event;
-            if (item.type === 'web_search') onSearch?.(item.query || 'web');
-            if (item.type === 'reasoning') thoughts.add(item.text);
-            if (item.type !== 'agent_message') continue;
-            thoughts.add(last);
-            last = item.text;
-          }
-          return last;
+          return await reply(events);
         } catch (error) {
-          throw limitError(error instanceof Error ? error.message : '') ?? error;
+          throw limited(error);
         }
       };
       return isolatedTurn((root, work) =>

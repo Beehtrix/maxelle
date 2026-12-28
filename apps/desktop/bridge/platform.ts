@@ -457,6 +457,8 @@ export interface AccountStatus {
   label: string;
   /** A sign-in that ended without success, in words for the person. */
   error: string;
+  /** A program already on this computer can answer, or does. */
+  program?: 'found' | 'used';
 }
 export type AccountStatuses = Record<AccountProvider, AccountStatus>;
 export interface AccountLimits {
@@ -483,6 +485,7 @@ function accountStatus(value: unknown): AccountStatus {
     state: value.state,
     label: value.label.slice(0, 80),
     error: value.error.slice(0, 300),
+    ...(value.program === 'found' || value.program === 'used' ? { program: value.program } : {}),
   };
 }
 export async function accountStatuses(): Promise<AccountStatuses> {
@@ -515,6 +518,10 @@ export async function accountLogin(provider: AccountProvider): Promise<void> {
 }
 export async function accountCancel(provider: AccountProvider): Promise<void> {
   await integrationRequest('POST', `/v1/accounts/${provider}/cancel`);
+}
+/** Replies come from the program on this computer, with its own sign-in. */
+export async function accountUse(provider: AccountProvider): Promise<void> {
+  await integrationRequest('POST', `/v1/accounts/${provider}/use`);
 }
 export async function accountLogout(provider: AccountProvider): Promise<void> {
   await integrationRequest('POST', `/v1/accounts/${provider}/logout`);

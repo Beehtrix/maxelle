@@ -77,6 +77,13 @@ const payers = {
   'codex-sdk': 'uses your plan',
   'claude-sdk': 'billed to your API account',
 } as const;
+export const useLabels = {
+  'codex-sdk': 'Use Codex on this computer',
+  'claude-sdk': 'Use Claude Code on this computer',
+} as const;
+/** Who is charged, also when the program on this computer signed in with a key. */
+const payerOf = (provider: 'codex-sdk' | 'claude-sdk', label: string): string =>
+  label.startsWith('API') ? payers['claude-sdk'] : payers[provider];
 const signInLabels = {
   'codex-sdk': 'Sign in with ChatGPT',
   'claude-sdk': 'Sign in with Claude Console',
@@ -115,7 +122,7 @@ function accountRow(provider: 'codex-sdk' | 'claude-sdk', state: ChooserState): 
   switch (accountPhase(status)) {
     case 'signed-in':
       return {
-        line: `Signed in${status.label ? ' · ' + e(status.label) : ''} · ${payers[provider]}`,
+        line: `Signed in${status.label ? ' · ' + e(status.label) : ''} · ${payerOf(provider, status.label)}`,
       };
     case 'waiting':
       return {
@@ -123,11 +130,28 @@ function accountRow(provider: 'codex-sdk' | 'claude-sdk', state: ChooserState): 
         action: act('account-cancel', 'Cancel', { id: provider, variant: 'ghost' }),
       };
     case 'failed':
-      return { alert: status.error, action: login('Try again') };
+      return {
+        alert: status.error,
+        action:
+          status.program === 'used'
+            ? stacked(
+                act('account-use', 'Try again', { id: provider }) + login(signInLabels[provider]),
+              )
+            : login('Try again'),
+      };
     default:
-      return { action: login(signInLabels[provider]) };
+      return {
+        action:
+          status.program === 'found'
+            ? stacked(
+                act('account-use', useLabels[provider], { id: provider, variant: 'primary' }) +
+                  login(signInLabels[provider]),
+              )
+            : login(signInLabels[provider]),
+      };
   }
 }
+const stacked = (buttons: string) => `<div class="acct-actions">${buttons}</div>`;
 
 export function modelPicker(draft: ModelDraft, state: ChooserState): string {
   const list = state.native ? state.models.get(draft.provider) : undefined;
@@ -198,7 +222,11 @@ export function modelChooser(
       act('model-cloud', 'Back to accounts', { variant: 'ghost', pictogram: 'left' }) +
       '</div>'
     );
-  const offered = state.maxelle ? [included, ...cards] : cards;
+  // What is already signed in on this computer comes first: it takes one click.
+  const here = (id: string) => isAccountProvider(id) && state.statuses?.[id].program === 'found';
+  const offered = [...(state.maxelle ? [included, ...cards] : cards)].sort(
+    ([a], [b]) => Number(here(b)) - Number(here(a)),
+  );
   const chosen = offered.some(([id]) => id === draft.provider) ? draft.provider : '';
   const ready =
     chosen &&

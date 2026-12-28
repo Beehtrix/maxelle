@@ -1,8 +1,10 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readdir, rm } from 'node:fs/promises';
+import { chmod, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import type { LocalProgram } from '../providers/agents.js';
+import { createPrograms, type Programs } from './programs.js';
 
 /**
  * Sign-in runs in the vendors' own CLIs and on their own pages. This process never sees a password
@@ -14,6 +16,8 @@ export interface AccountStatus {
   state: 'signed-out' | 'signing-in' | 'signed-in';
   label: string;
   error: string;
+  /** A program already on this computer can answer, or does. */
+  program?: 'found' | 'used';
 }
 /** How much of the plan is used. A plan can have a short and a long window at once. */
 export interface AccountLimits {
@@ -23,12 +27,17 @@ export interface AccountLimits {
 export interface AccountHost {
   start(provider: AccountProvider, args: readonly string[]): ChildProcessWithoutNullStreams;
   openUrl(url: string): void;
+  programs?: Programs;
 }
 export interface Accounts {
   statuses(): Promise<Record<AccountProvider, AccountStatus>>;
   login(provider: AccountProvider): Promise<void>;
   cancel(provider: AccountProvider): Promise<void>;
   logout(provider: AccountProvider): Promise<void>;
+  /** Replies of this provider come from the program the person signed in to on their own. */
+  use(provider: AccountProvider): Promise<void>;
+  /** That program while it is the choice. Throws when it cannot answer now. */
+  program(provider: AccountProvider): Promise<LocalProgram | undefined>;
   /** Undefined when there is no plan here, or it does not say. */
   limits(): Promise<AccountLimits | undefined>;
   /** The profile directory while signed in, otherwise undefined. */
@@ -43,6 +52,11 @@ const loginLimit = 10 * 60_000;
 const requestLimit = 15_000;
 const signedOut: AccountStatus = { state: 'signed-out', label: '', error: '' };
 const failed = 'Sign-in did not finish. Try again.';
+const programNames = { 'codex-sdk': 'codex', 'claude-sdk': 'claude' } as const;
+export const programSignedOut = {
+  'codex-sdk': 'Sign in to Codex on this computer, then try again.',
+  'claude-sdk': 'Sign in to Claude Code with an API account on this computer, then try again.',
+};
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -124,6 +138,7 @@ function claudeBinary(): string {
 
 export function accountHost(directory: string): AccountHost {
   return {
+    programs: createPrograms(),
     start(provider, args) {
       const options = { stdio: 'pipe', windowsHide: true, cwd: directory } as const;
       if (provider === 'claude-sdk')
@@ -259,12 +274,54 @@ export function createAccounts(directory: string, host = accountHost(directory))
       await chmod(path, 0o700);
     }
   };
-  const start: AccountHost['start'] = (provider, args) => {
-    const child = host.start(provider, args);
+  const track = (child: ChildProcessWithoutNullStreams) => {
     children.add(child);
     child.on('close', () => children.delete(child)).on('error', () => children.delete(child));
     return child;
   };
+  const start: AccountHost['start'] = (provider, args) => track(host.start(provider, args));
+  const marker = (provider: AccountProvider) => join(directory, provider + '-local');
+  const chosen = (provider: AccountProvider) => existsSync(marker(provider));
+  /** The person's own program, when it is signed in in a way Maxelle may use. */
+  async function own(provider: AccountProvider, fresh = false) {
+    const name = programNames[provider];
+    const state = await host.programs?.inspect(name, fresh);
+    if (!state || !(provider === 'codex-sdk' ? state.signedIn : state.billed)) return undefined;
+    const program = host.programs!.find(name);
+    return program && { program, state };
+  }
+  async function status(provider: AccountProvider): Promise<AccountStatus> {
+    if (chosen(provider)) {
+      const found = await own(provider);
+      if (!found)
+        return { ...signedOut, error: programSignedOut[provider], program: 'used' as const };
+      const label = found.state.plan ? 'ChatGPT' : 'API account';
+      return { state: 'signed-in', label: label + ' on this computer', error: '', program: 'used' };
+    }
+    const current = await check(provider);
+    if (current.state !== 'signed-out' || !(await own(provider))) return current;
+    return { ...current, program: 'found' };
+  }
+  /** The app-server of the person's Codex, which reads its own settings and sign-in. */
+  async function ownRpc<T>(run: (rpc: Rpc) => Promise<T>): Promise<T> {
+    const found = await own('codex-sdk');
+    if (!found) throw new Error(programSignedOut['codex-sdk']);
+    const { command, args, env } = found.program;
+    const rpc = await openRpc(
+      track(
+        spawn(
+          command,
+          [...args, '-c', 'features.plugins=false', '-c', 'features.apps=false', 'app-server'],
+          { stdio: 'pipe', windowsHide: true, env, cwd: directory },
+        ),
+      ),
+    );
+    try {
+      return await run(rpc);
+    } finally {
+      rpc.close();
+    }
+  }
   const withRpc = async <T>(run: (rpc: Rpc) => Promise<T>): Promise<T> => {
     await prepare();
     const rpc = await openRpc(start('codex-sdk', ['app-server']));
@@ -360,11 +417,12 @@ export function createAccounts(directory: string, host = accountHost(directory))
 
   return {
     async statuses() {
-      const [codex, claude] = await Promise.all([check('codex-sdk'), check('claude-sdk')]);
+      const [codex, claude] = await Promise.all([status('codex-sdk'), status('claude-sdk')]);
       return { 'codex-sdk': codex, 'claude-sdk': claude };
     },
     async login(provider) {
       if (logins.has(provider)) return;
+      await rm(marker(provider), { force: true });
       const token = { stop() {} };
       logins.set(provider, token);
       known.set(provider, { state: 'signing-in', label: '', error: '' });
@@ -388,8 +446,23 @@ export function createAccounts(directory: string, host = accountHost(directory))
       known.set(provider, signedOut);
       login.stop();
     },
+    async use(provider) {
+      await this.cancel(provider);
+      if (!(await own(provider, true))) throw new Error(programSignedOut[provider]);
+      await prepare();
+      await writeFile(marker(provider), '', { mode: 0o600 });
+    },
+    async program(provider) {
+      if (!chosen(provider)) return undefined;
+      // A Claude Code login can change to a plan at any time, so it is asked before every turn.
+      const found = await own(provider, provider === 'claude-sdk');
+      if (!found) throw new Error(programSignedOut[provider]);
+      return found.program;
+    },
     async logout(provider) {
       await this.cancel(provider);
+      // Only the choice is forgotten. The person stays signed in to their own program.
+      if (chosen(provider)) return rm(marker(provider), { force: true });
       if (provider === 'codex-sdk') await withRpc((rpc) => rpc.request('account/logout', {}));
       else {
         await prepare();
@@ -400,8 +473,9 @@ export function createAccounts(directory: string, host = accountHost(directory))
         throw new Error('Could not sign out. Try again.');
     },
     async limits() {
-      if ((await check('codex-sdk')).state !== 'signed-in') return undefined;
-      return withRpc(async (rpc) =>
+      const local = chosen('codex-sdk');
+      if ((await status('codex-sdk')).state !== 'signed-in') return undefined;
+      return (local ? ownRpc : withRpc)(async (rpc) =>
         decodeLimits(
           await rpc.request('account/rateLimits/read', { excludeResetCreditDetails: true }),
         ),
@@ -419,7 +493,8 @@ export function createAccounts(directory: string, host = accountHost(directory))
         if (--turns === 0) await forgetTurns(codexHome);
       }
     },
-    codexRequest: (method, params) => withRpc((rpc) => rpc.request(method, params)),
+    codexRequest: (method, params) =>
+      (chosen('codex-sdk') ? ownRpc : withRpc)((rpc) => rpc.request(method, params)),
     close() {
       for (const child of children) child.kill();
     },

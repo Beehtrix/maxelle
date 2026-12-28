@@ -15,6 +15,7 @@ import {
   savedKey,
   sharingOf,
   takesKey,
+  useLabels,
   type ChooserState,
 } from './models.js';
 
@@ -67,10 +68,10 @@ function parts(id: string, state: ChooserState): { line: string; action?: string
         return {
           line:
             (id === 'codex-sdk' && reachedLine(state.limits)) || e(status?.label || 'Signed in'),
-          action: act('account-logout', 'Sign out', {
+          action: act('account-logout', status?.program === 'used' ? 'Stop using' : 'Sign out', {
             id,
             variant: 'ghost',
-            aria: 'Sign out of ' + who(id),
+            aria: (status?.program === 'used' ? 'Stop using ' : 'Sign out of ') + who(id),
           }),
         };
       case 'waiting':
@@ -86,12 +87,22 @@ function parts(id: string, state: ChooserState): { line: string; action?: string
         return {
           line: offer,
           alert: status?.error ?? '',
-          action: act('account-login', 'Try again', { id, aria: 'Try again with ' + who(id) }),
+          action:
+            status?.program === 'used'
+              ? act('account-use', 'Try again', { id, aria: 'Try again with ' + who(id) }) +
+                act('account-logout', 'Stop using', {
+                  id,
+                  variant: 'ghost',
+                  aria: 'Stop using ' + who(id),
+                })
+              : act('account-login', 'Try again', { id, aria: 'Try again with ' + who(id) }),
         };
       default:
         return {
           line: offer,
-          action: act('account-login', 'Sign in', { id, aria: 'Sign in to ' + who(id) }),
+          action:
+            (status?.program === 'found' ? act('account-use', useLabels[id], { id }) : '') +
+            act('account-login', 'Sign in', { id, aria: 'Sign in to ' + who(id) }),
         };
     }
   }

@@ -12,6 +12,8 @@ export interface AccountBridge {
   login(provider: AccountProvider): Promise<void>;
   cancel(provider: AccountProvider): Promise<void>;
   logout(provider: AccountProvider): Promise<void>;
+  /** Replies come from the program already signed in on this computer. */
+  use?(provider: AccountProvider): Promise<void>;
   models(provider: string): Promise<ModelOption[]>;
 }
 export type ModelList =
@@ -178,6 +180,11 @@ export class Accounts {
     this.stop();
     await this.bridge?.cancel(provider);
     this.set(provider, signedOut());
+    await this.refresh();
+  }
+  async use(provider: AccountProvider): Promise<void> {
+    await this.bridge?.use?.(provider);
+    this.models.delete(provider);
     await this.refresh();
   }
   async logout(provider: AccountProvider): Promise<void> {

@@ -10,6 +10,7 @@ import {
 } from '../providers/registry.js';
 import { geminiAdapter, openaiAdapter, ollamaAdapter } from '../providers/api.js';
 import { claudeAdapter, codexAdapter } from '../providers/agents.js';
+import { codexTooOld } from '../providers/local-codex.js';
 import {
   claudeModels,
   decodeCodexModels,
@@ -22,8 +23,15 @@ import {
   type ModelOption,
 } from '../providers/models.js';
 import type { JsonObject } from '../integrations/contracts.js';
-import { accountEnvironment, codexStore, createAccounts } from './accounts.js';
+import {
+  accountEnvironment,
+  accountHost,
+  codexStore,
+  createAccounts,
+  programSignedOut,
+} from './accounts.js';
 import { createAccount } from './account.js';
+import { createPrograms } from './programs.js';
 import { createApprovals } from './approvals.js';
 import { createVisits } from './visits.js';
 import { yielding } from '../control/cloud.js';
@@ -52,9 +60,12 @@ import { Computer } from '../control/computer.js';
 import { createFolders } from '../code/folders.js';
 
 const dataDir = process.env.MAXELLE_INTEGRATIONS_DIR || join(homedir(), '.maxelle', 'integrations');
-const accounts = createAccounts(join(dataDir, 'accounts'));
+const programs = createPrograms();
+const accountsFolder = join(dataDir, 'accounts');
+const accounts = createAccounts(accountsFolder, { ...accountHost(accountsFolder), programs });
 const profiles = {
   profile: accounts.profile,
+  program: accounts.program,
   withCodex: accounts.withCodex,
   environment: accountEnvironment,
   codexStore,
@@ -96,6 +107,8 @@ const publicErrors = new Set([
   'The local server did not confirm local model weights.',
   'Sign in to Claude in Settings.',
   'Sign in with ChatGPT or add an OpenAI API key in Settings.',
+  ...Object.values(programSignedOut),
+  codexTooOld,
   'Conversation exceeds the context limit.',
   'Send between 1 and 96 messages.',
   'Invalid message in conversation.',

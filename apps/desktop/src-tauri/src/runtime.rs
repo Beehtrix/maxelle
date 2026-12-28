@@ -416,7 +416,7 @@ fn route(method: &str, path: &str) -> Option<Method> {
         ("POST", ["", "v1", "files", id, "open" | "reveal"]) if valid_id(id) => Some(Method::POST),
         (
             "POST",
-            ["", "v1", "accounts", "codex-sdk" | "claude-sdk", "login" | "cancel" | "logout"],
+            ["", "v1", "accounts", "codex-sdk" | "claude-sdk", "login" | "cancel" | "logout" | "use"],
         ) => Some(Method::POST),
         ("POST", ["", "v1", "account", "email" | "otp" | "password"]) if email_sign_in(CLOUD) => {
             Some(Method::POST)
