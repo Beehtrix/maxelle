@@ -159,6 +159,7 @@ export function createAccount({
   socket,
   live,
   lookMs = 25_000,
+  forgot,
 }: AccountOptions): Omit<PersonalAccount, 'status'> & {
   status(): AccountState;
   /** The cloud computer of this account on the service. */
@@ -206,6 +207,7 @@ export function createAccount({
     pending = undefined;
     arrived = undefined;
     drop('code', 'state', 'alerts', 'documents');
+    forgot?.();
   };
 
   const send: Send = (url, init, ms) => request(url, { ...init, signal: AbortSignal.timeout(ms) });
@@ -247,6 +249,7 @@ export function createAccount({
       .catch((reason: unknown) => {
         if (reason instanceof ApiError && reason.status === 401 && mine()) {
           drop('session');
+          forgot?.();
           error = reason.message;
         }
         throw reason;
@@ -958,6 +961,14 @@ export function createAccount({
       ask: (body) => call('POST', '/api/connections', body),
     },
     computer: (body, ms) => call('POST', '/api/computer', body, ms),
+    ...(worker
+      ? {}
+      : {
+          visits: {
+            computer: () => (status().state === 'on' ? device()?.id : undefined),
+            ask: (body: object) => call('POST', '/api/visits', body),
+          },
+        }),
     models,
     async voice(body) {
       const answer = await call('POST', '/api/voice', body);

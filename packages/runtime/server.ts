@@ -25,6 +25,7 @@ import type { JsonObject } from '../integrations/contracts.js';
 import { accountEnvironment, codexStore, createAccounts } from './accounts.js';
 import { createAccount } from './account.js';
 import { createApprovals } from './approvals.js';
+import { createVisits } from './visits.js';
 import { yielding } from '../control/cloud.js';
 import { browserHands, createTurns, screenHands } from '../control/hands.js';
 import { createWatch } from './watch.js';
@@ -307,6 +308,7 @@ const server = await startServer({
   providers: ({ vault, dataDir }) =>
     (own = createOwnProviders({ vault, path: join(dirname(dataDir), 'providers.json') })),
   approvals: createApprovals,
+  visits: createVisits,
   watch,
   files,
   voice: { ...voice, live: liveCalls.act },

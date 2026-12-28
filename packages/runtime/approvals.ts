@@ -83,6 +83,8 @@ export function createApprovals({ vault, durable }: { vault: Vault; durable: boo
   }
   return {
     view,
+    /** For the runtime itself. No route answers with it. */
+    visitPhones: () => read<Kept>(phonesRow).map(({ id, name, secret }) => ({ id, name, secret })),
     add(body: Record<string, unknown>) {
       if (!durable)
         throw new ApiError(

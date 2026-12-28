@@ -29,6 +29,7 @@ const PROJECT: &str = "/v1/project/";
 const HIDDEN: &str = "/v1/hidden/";
 const SOCIAL: &str = "/v1/social/";
 const APPROVALS: &str = "/v1/approvals/";
+const VISITS: &str = "/v1/visits/";
 const PROVIDERS: &str = "/v1/providers";
 const NOTIFY: &str = "/v1/account/notify";
 const ACTIVITY: &str = "/v1/account/activity";
@@ -395,6 +396,8 @@ fn route(method: &str, path: &str) -> Option<Method> {
             Some(Method::POST)
         }
         ("POST", ["", "v1", "social", step]) if social_fields(step).is_some() => Some(Method::POST),
+        ("GET", ["", "v1", "visits"]) => Some(Method::GET),
+        ("POST", ["", "v1", "visits", step]) if visit_fields(step).is_some() => Some(Method::POST),
         ("GET", ["", "v1", "integrations" | "inbox" | "accounts" | "account"]) => Some(Method::GET),
         ("POST", ["", "v1", "integrations" | "assist" | "control"]) => Some(Method::POST),
         ("POST", ["", "v1", "integrations", "find" | "access" | "program"]) => Some(Method::POST),
@@ -530,6 +533,27 @@ fn approval_fields(step: &str) -> Option<&'static [&'static str]> {
         "check" | "use" => &["computer", "decision"],
         _ => return None,
     })
+}
+
+/// Every step about visited places with the fields it takes.
+fn visit_fields(step: &str) -> Option<&'static [&'static str]> {
+    Some(match step {
+        "look" => &[],
+        "stop" | "allow" => &["id"],
+        _ => return None,
+    })
+}
+
+fn validate_visits_request(path: &str, body: &Value) -> Result<(), String> {
+    let allowed = path
+        .strip_prefix(VISITS)
+        .and_then(visit_fields)
+        .ok_or("Unsupported integration route.")?;
+    if only(body, allowed) && allowed.iter().all(|name| body[*name].is_string()) {
+        Ok(())
+    } else {
+        Err("The request contains unsupported fields.".into())
+    }
 }
 
 fn only(value: &Value, allowed: &[&str]) -> bool {
@@ -850,6 +874,9 @@ pub async fn runtime_request(
     }
     if path.starts_with(APPROVALS) {
         validate_approval_request(&path, body.as_ref().ok_or("Expected a request.")?)?;
+    }
+    if path.starts_with(VISITS) {
+        validate_visits_request(&path, body.as_ref().ok_or("Expected a request.")?)?;
     }
     if path.starts_with(CALENDAR) {
         validate_calendar_request(&path, body.as_ref().ok_or("Expected a request.")?)?;
@@ -1372,6 +1399,24 @@ mod tests {
         assert!(ok("stop", serde_json::json!({})));
         assert!(!ok("stop", serde_json::json!({"id":"a"})));
         assert!(!ok("list", serde_json::json!({})));
+    }
+
+    #[test]
+    fn visit_requests_take_only_their_fields() {
+        let ok = |step: &str, body: Value| {
+            validate_visits_request(&format!("/v1/visits/{step}"), &body).is_ok()
+        };
+        assert!(route("GET", "/v1/visits").is_some());
+        assert!(route("POST", "/v1/visits/stop").is_some());
+        assert!(route("POST", "/v1/visits").is_none());
+        assert!(route("GET", "/v1/visits/look").is_none());
+        assert!(route("POST", "/v1/visits/take").is_none());
+        assert!(ok("look", serde_json::json!({})));
+        assert!(ok("stop", serde_json::json!({"id":"a"})));
+        assert!(ok("allow", serde_json::json!({"id":"a"})));
+        assert!(!ok("allow", serde_json::json!({})));
+        assert!(!ok("stop", serde_json::json!({"id":"a","secret":"s"})));
+        assert!(!ok("look", serde_json::json!([])));
     }
 
     #[test]

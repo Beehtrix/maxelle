@@ -26,6 +26,7 @@ import { openKeys } from '../sync/seal.js';
 import { fakeRealtime, socketServer } from '../sync/realtime-testing.js';
 import { fakeAuth, schema } from '../sync/testing.js';
 import { createAccount, type AccountOptions } from './account.js';
+import { visits } from '../../apps/landing/server/visits.ts';
 import type { Vault } from '../integrations/vault.js';
 
 /** Supabase Auth and maxelle.ai as one stand-in. */
@@ -77,6 +78,8 @@ async function world() {
         pushed.push(String(init?.body));
         return Response.json({ sent: 0 });
       }
+      if (url.pathname === '/api/visits')
+        return Response.json(await visits(sql, user, JSON.parse(String(init?.body)), false));
       if (url.pathname === '/api/billing') {
         bought.push(JSON.parse(String(init?.body)));
         return Response.json({ url: page });
@@ -900,4 +903,27 @@ test('a computer hears when another one sent something, and says goodbye', async
   assert.equal(realtime.received.filter(({ event }) => event === 'phx_leave').length, 2);
   realtime.drop();
   server.close();
+});
+
+test('the way to visited places is open while syncing, and leaving says to forget them', async () => {
+  const here = await world();
+  let forgot = 0;
+  const open = () =>
+    device(here, here.request, true, undefined, true, false, { forgot: () => void forgot++ });
+  const laptop = open();
+  assert.equal(laptop.account.visits!.computer(), undefined);
+  await laptop.signIn('ann');
+  await laptop.sync();
+  assert.ok(laptop.account.visits!.computer());
+  assert.deepEqual(await laptop.account.visits!.ask({ step: 'take', box: 'b'.repeat(43) }), {
+    gone: true,
+  });
+  for (const step of ['leave', 'delete', 'erase']) {
+    const before = forgot;
+    if (step !== 'leave') await laptop.signIn('ann');
+    await laptop.account.act(step, {});
+    assert.ok(forgot > before, step);
+  }
+  const cloud = device(here, here.request, true, undefined, true, true);
+  assert.equal(cloud.account.visits, undefined);
 });

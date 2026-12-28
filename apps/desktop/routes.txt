@@ -10,6 +10,10 @@ POST /v1/approvals/marks
 POST /v1/approvals/check
 POST /v1/approvals/use
 POST /v1/approvals/stop
+GET /v1/visits
+POST /v1/visits/look
+POST /v1/visits/stop
+POST /v1/visits/allow
 POST /v1/social/post
 POST /v1/social/auto-post
 POST /v1/social/auto

@@ -59,6 +59,8 @@ export interface AccountParts {
   callback: () => string;
   files?: FileStore | undefined;
   hooks: HookParts;
+  /** Signed out, or the copy was deleted: what only the account brought here goes. */
+  forgot?: () => void;
 }
 /** Webhooks that arrive through maxelle.ai while no address of this computer is public. */
 export interface HookParts {
@@ -78,6 +80,21 @@ export interface PersonalAccount {
   shared?: SharedService;
   /** The public address of a webhook, once this computer is signed in. */
   hookAddress(id: string, mark: string): string | undefined;
+  /** The parcels of visited places. The cloud worker has none. */
+  visits?: VisitService;
+}
+interface VisitService {
+  computer(): string | undefined;
+  ask(body: object): Promise<unknown>;
+}
+/** Visited places the paired phones send here. */
+interface VisitEndpoints {
+  view(): object;
+  refresh(force?: boolean): Promise<void>;
+  stop(id: unknown): Promise<object>;
+  allow(id: unknown): Promise<object>;
+  forget(id: unknown): void;
+  wipe(): void;
 }
 export interface ServerOptions {
   control?: ControlEndpoints;
@@ -113,6 +130,12 @@ export interface ServerOptions {
   providers?: (parts: { vault: Vault; dataDir: string }) => ProviderEndpoints;
   /** Phones that may approve from afar. Their secrets stay in the vault. */
   approvals?: (parts: { vault: Vault; durable: boolean }) => ApprovalEndpoints;
+  visits?: (parts: {
+    vault: Vault;
+    durable: boolean;
+    phones: () => { id: string; name: string; secret: string }[];
+    service: () => VisitService | undefined;
+  }) => VisitEndpoints;
   watch?: PhoneWatch;
   files?: FileStore;
   voice?: LocalVoice;
@@ -128,7 +151,7 @@ type ApprovalEndpoints = { view(): object } & Record<
   (body: JsonObject) => object
 > &
   CloudPhones &
-  LivePhones;
+  LivePhones & { visitPhones(): { id: string; name: string; secret: string }[] };
 /** Which phones may see this computer. */
 interface LivePhones {
   watcher(
@@ -355,6 +378,7 @@ export async function startServer({
   assistants: openAssistants,
   providers: openProviders,
   approvals: openApprovals,
+  visits: openVisits,
   watch,
   files,
   voice,
@@ -396,11 +420,13 @@ export async function startServer({
       social.connection(store.get(id), token);
   const credentialOf = (source: IntegrationRecord) =>
     builtIn(source.provider) ? social.credential(source) : signIns.credential(source);
+  let visits: VisitEndpoints | undefined;
   const personal = openAccount?.({
     vault: store.vault,
     durable: vaultKey?.length === 32,
     callback,
     files,
+    forgot: () => visits?.wipe(),
     hooks: {
       list: () =>
         store
@@ -424,6 +450,14 @@ export async function startServer({
     cloud?.phones?.(approvals);
     watch?.phones(approvals);
   }
+  // Never in the cloud: its account has no way to the parcels.
+  if (approvals && !personal?.shared?.worker)
+    visits = openVisits?.({
+      vault: store.vault,
+      durable: vaultKey?.length === 32,
+      phones: () => approvals.visitPhones(),
+      service: () => personal?.visits,
+    });
   const present = (record: InstalledIntegration): InstalledIntegration => {
     if (record.kind === 'mcp') {
       const cloud = shared?.view(store.get(record.id));
@@ -620,10 +654,21 @@ export async function startServer({
             return send(res, 200, { ...approvals.view(), watching: null });
           }
           const step = approving as 'add' | 'remove' | 'allow' | 'marks' | 'check' | 'use';
+          if (step === 'remove') visits?.forget(body.id);
           const answer = await approvals[step](body);
           if (step === 'remove' || step === 'allow' || step === 'marks') cloud?.phonesChanged?.();
           if (step === 'remove' || step === 'allow') await watch?.close();
           return send(res, 200, answer);
+        }
+        if (path === '/v1/visits' && req.method === 'GET' && visits)
+          return send(res, 200, visits.view());
+        const visiting = /^\/v1\/visits\/(look|stop|allow)$/.exec(path)?.[1];
+        if (visiting && req.method === 'POST' && visits) {
+          const { id } = asObject(await readBody(req, 4096));
+          if (visiting === 'stop') return send(res, 200, await visits.stop(id));
+          if (visiting === 'allow') return send(res, 200, await visits.allow(id));
+          await visits.refresh(true);
+          return send(res, 200, visits.view());
         }
         if (path === '/v1/social' && req.method === 'GET') return send(res, 200, social.view());
         const posting = /^\/v1\/social\/(post|auto-post|auto|cancel|look)$/.exec(path)?.[1];
@@ -786,6 +831,7 @@ export async function startServer({
           if (goes.includes(accountStep)) await shared?.takeBack();
           const done = await personal.act(accountStep, body);
           if (accountStep === 'keep') await shared?.tend().catch(() => {});
+          if (accountStep === 'sync') void visits?.refresh();
           return send(res, 200, done);
         }
         if (path === '/v1/integrations/find' && req.method === 'POST') {
@@ -974,6 +1020,7 @@ export async function startServer({
   }
   // Only the process that got the port may touch posts that are waiting.
   social.start();
+  void visits?.refresh();
   return {
     server,
     address,
