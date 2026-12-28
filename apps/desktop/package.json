@@ -9,7 +9,7 @@
     "@ironcalc/wasm": "0.9.1",
     "@maxelle/core": "0.1.0",
     "@maxelle/design-system": "0.1.1",
-    "@maxelle/emotion": "file:../../vendor/maxelle-emotion-0.3.0.tgz",
+    "@maxelle/emotion": "file:../../vendor/maxelle-emotion-0.4.0.tgz",
     "@maxelle/integrations": "0.1.0",
     "@maxelle/providers": "0.1.0",
     "@maxelle/runtime": "0.1.0",
