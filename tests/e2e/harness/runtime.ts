@@ -1,7 +1,7 @@
 /** The real runtime service of the app, on a free port and with an empty data folder. */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { screenVideo } from './screen-video.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,10 +44,17 @@ export async function startRuntime(
   calendar = '',
   /** Stands in for the helper that takes pictures of the screen. */
   screen = false,
+  /** Node scripts that stand in for programs on this computer, by their names. */
+  installed: Record<string, string> = {},
 ): Promise<Runtime> {
   const home = await mkdtemp(join(tmpdir(), 'maxelle-e2e-'));
   const helper = join(home, 'screen-helper');
   if (screen) await writeFile(helper, screenHelper, { mode: 0o755 });
+  await mkdir(join(home, 'programs'));
+  for (const [name, script] of Object.entries(installed))
+    await writeFile(join(home, 'programs', name), `#!${process.execPath}\n${script}`, {
+      mode: 0o755,
+    });
   const data = join(home, 'integrations');
   const child = spawn(
     process.execPath,
@@ -66,6 +73,8 @@ export async function startRuntime(
         MAXELLE_NATIVE_CHILD: '1',
         MAXELLE_BROWSER_HEADLESS: '1',
         E2E_ROUTES: JSON.stringify(routes),
+        // Where Codex, Antigravity and Claude Code are looked for. Never the real ones.
+        MAXELLE_PROGRAMS_DIR: join(home, 'programs'),
         ...(screen ? { MAXELLE_CONTROL_BIN: helper } : {}),
         ...(programs ? { E2E_PROGRAMS: '1' } : {}),
         // The window runs in UTC, and both have to agree on what day an event is.

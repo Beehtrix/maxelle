@@ -36,6 +36,8 @@ async function atWork(cloud: FakeCloud, model: string, routes: Record<string, st
       file: fileURLToPath(new URL('../../../packages/runtime/server.js', import.meta.url)),
       args: ['--import', new URL('../harness/preload.js', import.meta.url).href],
       env: {
+        // Nothing is looked for on the computer that runs the test.
+        MAXELLE_PROGRAMS_DIR: join(dir, 'programs'),
         E2E_ROUTES: JSON.stringify({ 'https://api.openai.com': model, ...cloud.routes, ...routes }),
       },
     },

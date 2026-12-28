@@ -18,6 +18,8 @@ export interface Options {
   calendar?: string;
   /** The screen of this computer is a picture that never changes. */
   screen?: boolean;
+  /** Programs on this computer, as scripts. Without any, none is found. */
+  installed?: Record<string, string>;
   /** More outside services with a fake, by their origin. */
   routes?: Record<string, string>;
   /** Nothing is a first start. */
@@ -69,6 +71,7 @@ export async function openApp(options: Options = {}): Promise<App> {
     options.programs,
     options.calendar,
     options.screen,
+    options.installed,
   );
   const host = fakeHost(
     runtime,

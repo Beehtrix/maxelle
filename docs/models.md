@@ -46,3 +46,5 @@ Ask for one: "download a small model for coding". Maxelle picks one from the Oll
 ## Bring your own assistant
 
 If you run [Hermes Agent](https://hermes-agent.nousresearch.com) or [OpenClaw](https://openclaw.ai) on the same computer, connect it under Settings, Other assistants, and mention it like an agent. It gets only what you write in that conversation. Maxelle shows its replies and never acts on them, and your own agents do not read them.
+
+[Antigravity](https://antigravity.google) needs no address or key: when `agy` is installed and signed in, press Connect. It runs with `--sandbox`, gets none of Maxelle's tools, and every permission it asks for is refused.

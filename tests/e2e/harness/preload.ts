@@ -6,6 +6,7 @@ import type * as Processes from 'node:child_process';
 import type * as Dns from 'node:dns/promises';
 import type * as Http from 'node:http';
 import type * as Https from 'node:https';
+import type * as Files from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import type * as Net from 'node:net';
 
@@ -90,12 +91,20 @@ net.Server.prototype.listen = function (this: Net.Server, ...args: unknown[]) {
  * in the browser of the person is only noted.
  */
 const realSpawn = processes.spawn;
+/** The scripts a test put there as programs of this computer. */
+const fakes = () => {
+  const folder = process.env.MAXELLE_PROGRAMS_DIR;
+  const { existsSync, realpathSync } = load('node:fs') as typeof Files;
+  return folder && existsSync(folder) ? realpathSync(folder) + '/' : undefined;
+};
 processes.spawn = ((command: string, args: string[] = [], options?: object) => {
   if (process.env.E2E_PROGRAMS && /[/\\]code[/\\]supervisor\.js$/.test(args[0] ?? ''))
     return realSpawn(command, args, options ?? {});
   // The stand-in for the helper that takes pictures of the screen.
   if (process.env.MAXELLE_CONTROL_BIN && command === process.env.MAXELLE_CONTROL_BIN)
     return realSpawn(command, args, options ?? {});
+  const folder = fakes();
+  if (folder && command.startsWith(folder)) return realSpawn(command, args, options ?? {});
   const opener = /(^|\/|\\)(open|xdg-open|rundll32\.exe)$/.test(command);
   report(opener ? { opened: args.at(-1) } : { spawned: command });
   return realSpawn(opener ? process.execPath : '/e2e-no-such-program', opener ? ['-e', ''] : []);
