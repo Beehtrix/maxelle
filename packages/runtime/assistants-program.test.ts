@@ -29,6 +29,10 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     note({ session: params });
     return fs.existsSync(state) ? send({ id, result: { sessionId: 's' } }) : send({ id, error: { code: -32000, message: 'auth' } });
   }
+  if (method === 'session/resume') {
+    note({ resumed: params.sessionId });
+    return send(fs.existsSync(state + '-lost') ? { id, error: { code: -32002, message: 'gone' } } : { id, result: {} });
+  }
   const text = params.prompt[0].text;
   turns++;
   if (text === 'hang') return say('Started');
@@ -137,7 +141,7 @@ test('one conversation keeps one session, and nothing it asks for is granted', a
 });
 
 test('stopping ends the program and keeps what had arrived', async (t) => {
-  const { assistants, noted, ask } = await setup(t);
+  const { assistants, noted, ask, state } = await setup(t);
   await assistants.connect('antigravity', {});
   const stop = new AbortController();
   const reply = assistants.reply(
@@ -149,6 +153,12 @@ test('stopping ends the program and keeps what had arrived', async (t) => {
   assert.deepEqual(await reply, { text: 'Started', stopped: true });
   assert.ok(await gone(pids(await noted()).at(-1)!), 'It is still running.');
   assert.deepEqual(await ask('again'), { text: 'Turn 1: again' });
+  const resumed = async () => (await noted()).flatMap(({ resumed }) => (resumed ? [resumed] : []));
+  assert.deepEqual(await resumed(), ['s'], 'It goes on in the same session.');
+  await writeFile(state + '-lost', '');
+  assert.equal((await ask('hang', AbortSignal.timeout(500))).stopped, true);
+  assert.deepEqual(await ask('anew'), { text: 'Turn 1: anew' });
+  assert.deepEqual(await resumed(), ['s', 's'], 'A lost session is followed by a new one.');
   assistants.disconnect('antigravity');
   assert.ok(await gone(pids(await noted()).at(-1)!), 'Disconnecting leaves nothing running.');
 });

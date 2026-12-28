@@ -36,6 +36,7 @@ const vaultId = (id: string) => 'assistant:' + id;
 /** Kept in place of an address for one that runs as a program. */
 const asProgram = 'program';
 const maxSessions = 4;
+const maxThreads = 200;
 interface Running {
   session: AcpSession;
   id: string;
@@ -81,19 +82,21 @@ export function createAssistants(
     address ? vault.get(vaultId(id), address) : undefined;
   /** One running program for each conversation, the least recently used first. */
   const running = new Map<string, Running>();
+  /** The last session of each conversation, so that a pause or a stop does not lose its thread. */
+  const sessions = new Map<string, { id: string; session: string }>();
   function launchOf(driver: ProgramDriver) {
     const launch = programs?.find(driver.program);
     if (launch) return launch;
     throw new ApiError(424, `${otherAssistant(driver.id)!.name} was not found on this computer.`);
   }
-  async function open(driver: ProgramDriver, signal: AbortSignal) {
+  async function open(driver: ProgramDriver, signal: AbortSignal, earlier?: string) {
     const launch = launchOf(driver);
     // Empty, so nothing of the person's is in the folder it works in.
     const folder = await mkdtemp(join(tmpdir(), 'maxelle-assistant-'));
     const remove = () =>
       rm(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
     try {
-      const session = await openAcp(driver, launch, folder, signal);
+      const session = await openAcp(driver, launch, folder, signal, earlier);
       return { session, drop: () => (session.close(), void remove()) };
     } catch (error) {
       await remove();
@@ -134,12 +137,20 @@ export function createAssistants(
       };
       running.set(conversation, holder);
       try {
-        const opened = await open(driver, AbortSignal.any([stop, AbortSignal.timeout(startMs)]));
+        const last = sessions.get(conversation);
+        const opened = await open(
+          driver,
+          AbortSignal.any([stop, AbortSignal.timeout(startMs)]),
+          last?.id === driver.id ? last.session : undefined,
+        );
         if (running.get(conversation) !== holder) {
           opened.drop();
           throw new ApiError(409, 'This assistant was disconnected.');
         }
         Object.assign(holder, opened);
+        sessions.delete(conversation);
+        sessions.set(conversation, { id: driver.id, session: opened.session.id });
+        if (sessions.size > maxThreads) sessions.delete(sessions.keys().next().value!);
       } catch (error) {
         if (running.get(conversation) === holder) running.delete(conversation);
         throw error;
@@ -226,6 +237,8 @@ export function createAssistants(
     disconnect(id: string): void {
       driverOf(id);
       for (const [conversation, entry] of running) if (entry.id === id) forget(conversation);
+      for (const [conversation, last] of sessions)
+        if (last.id === id) sessions.delete(conversation);
       vault.delete(vaultId(id));
       const known = addresses();
       delete known[id];

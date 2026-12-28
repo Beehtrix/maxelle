@@ -11,6 +11,7 @@ export interface Launch {
   env: Record<string, string>;
 }
 export interface AcpSession {
+  readonly id: string;
   readonly alive: boolean;
   /** Resolves with the whole reply. Stopping ends the program, so nothing of it goes on. */
   prompt(text: string, signal: AbortSignal, onText: (text: string) => void): Promise<string>;
@@ -29,6 +30,7 @@ export async function openAcp(
   launch: Launch,
   cwd: string,
   signal: AbortSignal,
+  earlier?: string,
 ): Promise<AcpSession> {
   const { name } = otherAssistant(driver.id)!;
   const group = process.platform !== 'win32';
@@ -137,7 +139,19 @@ export async function openAcp(
       },
       signal,
     );
-    const { sessionId } = record(await request('session/new', { cwd, mcpServers: [] }, signal));
+    const place = { cwd, mcpServers: [] };
+    const resumed =
+      earlier !== undefined &&
+      (await request('session/resume', { sessionId: earlier, ...place }, signal).then(
+        () => true,
+        (error: unknown) => {
+          if (over || (error instanceof AssistantError && error.status === 403)) throw error;
+          return false;
+        },
+      ));
+    const sessionId = resumed
+      ? earlier
+      : record(await request('session/new', place, signal)).sessionId;
     if (typeof sessionId !== 'string')
       throw new AssistantError(503, `${name} did not start a conversation.`);
     session = sessionId;
@@ -148,6 +162,7 @@ export async function openAcp(
   }
 
   return {
+    id: session,
     get alive() {
       return !over;
     },
