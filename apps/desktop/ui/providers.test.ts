@@ -187,3 +187,17 @@ test('a program on this computer is listed only where it was found, with one but
   );
   assert.match(html, /data-action="outside-remove" data-id="antigravity"/);
 });
+
+test('a Claude plan the computer offers is named for what it is', () => {
+  const found = { ...out, label: 'Claude plan', program: 'found' } as const;
+  const offered = state({ statuses: { 'codex-sdk': out, 'claude-sdk': found } });
+  const html = addList(offered);
+  assert.match(html, /Use Claude Code on this computer/);
+  assert.match(html, /Uses your Claude plan/);
+  const used = { ...signedIn, label: 'Claude plan on this computer', program: 'used' } as const;
+  const chooser = modelChooser(
+    { provider: 'claude-sdk', model: '', local: false, custom: false },
+    state({ statuses: { 'codex-sdk': out, 'claude-sdk': used } }),
+  );
+  assert.match(chooser, /Claude plan on this computer · uses your plan/);
+});

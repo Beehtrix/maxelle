@@ -81,9 +81,14 @@ export const useLabels = {
   'codex-sdk': 'Use Codex on this computer',
   'claude-sdk': 'Use Claude Code on this computer',
 } as const;
-/** Who is charged, also when the program on this computer signed in with a key. */
-const payerOf = (provider: 'codex-sdk' | 'claude-sdk', label: string): string =>
-  label.startsWith('API') ? payers['claude-sdk'] : payers[provider];
+/** Who is charged, which the sign-in of a program on this computer decides. */
+const payerOf = (label: string): string =>
+  /^(ChatGPT|Claude plan)/.test(label) ? payers['codex-sdk'] : payers['claude-sdk'];
+/** Takes the place of what is said about a provider when its program here uses a plan. */
+export const planHint = (status: { label: string; program?: string } | undefined) =>
+  status?.program === 'found' && status.label === 'Claude plan'
+    ? 'Uses your Claude plan through Claude Code on this computer.'
+    : undefined;
 const signInLabels = {
   'codex-sdk': 'Sign in with ChatGPT',
   'claude-sdk': 'Sign in with Claude Console',
@@ -122,7 +127,7 @@ function accountRow(provider: 'codex-sdk' | 'claude-sdk', state: ChooserState): 
   switch (accountPhase(status)) {
     case 'signed-in':
       return {
-        line: `Signed in${status.label ? ' · ' + e(status.label) : ''} · ${payerOf(provider, status.label)}`,
+        line: `Signed in${status.label ? ' · ' + e(status.label) : ''} · ${payerOf(status.label)}`,
       };
     case 'waiting':
       return {
@@ -238,10 +243,11 @@ export function modelChooser(
       const limits =
         id === 'codex-sdk' && state.statuses?.[id].state === 'signed-in' ? state.limits : undefined;
       const note = row.note || (on ? '' : reachedLine(limits));
+      const said = isAccountProvider(id) ? (planHint(state.statuses?.[id]) ?? hint) : hint;
       const body = on ? limitsView(limits) + (ready ? modelPicker(draft, state) : '') : '';
       return (
         `<li class="acct-card"${on ? ' data-selected' : ''}>` +
-        `<button type="button" class="acct-head" data-action="model-choose" data-id="${id}" aria-pressed="${on}"><i aria-hidden="true"></i><span><strong>${providerNames[id]}</strong><small>${row.line ?? hint}</small>${note ? `<small>${note}</small>` : ''}</span></button>` +
+        `<button type="button" class="acct-head" data-action="model-choose" data-id="${id}" aria-pressed="${on}"><i aria-hidden="true"></i><span><strong>${providerNames[id]}</strong><small>${row.line ?? said}</small>${note ? `<small>${note}</small>` : ''}</span></button>` +
         (row.alert ? `<p class="acct-alert" role="alert">${e(row.alert)}</p>` : '') +
         (row.action ?? '') +
         (body ? `<div class="acct-body">${body}</div>` : '') +

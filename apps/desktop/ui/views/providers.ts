@@ -11,6 +11,7 @@ import {
   offeredIds,
   allProviderIds,
   labelOf,
+  planHint,
   providerPayers,
   savedKey,
   sharingOf,
@@ -59,7 +60,11 @@ function pending(id: string, state: ChooserState): boolean {
 const who = labelOf;
 
 function parts(id: string, state: ChooserState): { line: string; action?: string; alert?: string } {
-  const offer = e(providerPayers[id] ?? '');
+  const offer = e(
+    (isAccountProvider(id) ? planHint(state.statuses?.[id]) : undefined) ??
+      providerPayers[id] ??
+      '',
+  );
   if (!state.native) return { line: offer };
   if (isAccountProvider(id)) {
     const status = state.statuses?.[id];

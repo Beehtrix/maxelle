@@ -193,10 +193,16 @@ export function claudeAdapter(
               // Only asks for the summary. Whether the model thinks stays its own choice.
               ...(onThought ? { extraArgs: { 'thinking-display': 'summarized' } } : {}),
               abortController,
-              ...(local ? { pathToClaudeCodeExecutable: local.file } : {}),
+              // Nothing of the person's own setup joins a turn: no skills here, no settings above.
+              ...(local ? { pathToClaudeCodeExecutable: local.file, skills: [] } : {}),
               env: {
                 ...(local
-                  ? { ...local.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
+                  ? {
+                      ...local.env,
+                      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+                      // The connectors of a claude.ai account are servers of the person too.
+                      ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+                    }
                   : profiles && signedIn
                     ? profiles.environment({ CLAUDE_CONFIG_DIR: signedIn })
                     : {

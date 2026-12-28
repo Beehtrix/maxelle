@@ -52,6 +52,8 @@ const loginLimit = 10 * 60_000;
 const requestLimit = 15_000;
 const signedOut: AccountStatus = { state: 'signed-out', label: '', error: '' };
 const failed = 'Sign-in did not finish. Try again.';
+/** Anthropic does not let other apps run on Claude plans without its approval. */
+export const claudePlanOpen: boolean = false;
 const programNames = { 'codex-sdk': 'codex', 'claude-sdk': 'claude' } as const;
 export const programSignedOut = {
   'codex-sdk': 'Sign in to Codex on this computer, then try again.',
@@ -259,7 +261,11 @@ async function output(child: ChildProcessWithoutNullStreams, limit: number): Pro
   return text;
 }
 
-export function createAccounts(directory: string, host = accountHost(directory)): Accounts {
+export function createAccounts(
+  directory: string,
+  host = accountHost(directory),
+  planOpen = claudePlanOpen,
+): Accounts {
   const codexHome = join(directory, 'codex');
   const claudeHome = join(directory, 'claude');
   const known = new Map<AccountProvider, AccountStatus>();
@@ -286,7 +292,9 @@ export function createAccounts(directory: string, host = accountHost(directory))
   async function own(provider: AccountProvider, fresh = false) {
     const name = programNames[provider];
     const state = await host.programs?.inspect(name, fresh);
-    if (!state || !(provider === 'codex-sdk' ? state.signedIn : state.billed)) return undefined;
+    const allowed =
+      provider === 'codex-sdk' ? state?.signedIn : state?.billed || (planOpen && state?.plan);
+    if (!state || !allowed) return undefined;
     const program = host.programs!.find(name);
     return program && { program, state };
   }
@@ -295,12 +303,16 @@ export function createAccounts(directory: string, host = accountHost(directory))
       const found = await own(provider);
       if (!found)
         return { ...signedOut, error: programSignedOut[provider], program: 'used' as const };
-      const label = found.state.plan ? 'ChatGPT' : 'API account';
+      const plan = provider === 'codex-sdk' ? 'ChatGPT' : 'Claude plan';
+      const label = found.state.plan ? plan : 'API account';
       return { state: 'signed-in', label: label + ' on this computer', error: '', program: 'used' };
     }
     const current = await check(provider);
-    if (current.state !== 'signed-out' || !(await own(provider))) return current;
-    return { ...current, program: 'found' };
+    const found = current.state === 'signed-out' ? await own(provider) : undefined;
+    if (!found) return current;
+    // The window says who pays before the click.
+    const label = provider === 'claude-sdk' && found.state.plan ? 'Claude plan' : current.label;
+    return { ...current, label, program: 'found' };
   }
   /** The app-server of the person's Codex, which reads its own settings and sign-in. */
   async function ownRpc<T>(run: (rpc: Rpc) => Promise<T>): Promise<T> {

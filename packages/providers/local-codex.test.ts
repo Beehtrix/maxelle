@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { codexAdapter, type SignedInProfiles } from './agents.js';
+import { claudeAdapter, codexAdapter, type SignedInProfiles } from './agents.js';
 
 // Stands in for `codex exec`: what it was started with goes to a file, the prompt says what to do.
 const script = `
@@ -107,4 +107,52 @@ test('a Codex that hangs is stopped, and nonsense or a spent limit gives no repl
   assert.throws(() => process.kill(pid, 0), 'It is still running.');
   assert.equal(await ask('garbage'), '');
   await assert.rejects(ask('limit'), { status: 429 });
+});
+
+test('a turn of the own Claude Code loads nothing of the person and saves nothing', async () => {
+  let options: Record<string, unknown> = {};
+  const never = () => assert.fail('The profile of Maxelle was used.');
+  const adapter = claudeAdapter(
+    async () => ({
+      query: (request) => {
+        options = request.options as Record<string, unknown>;
+        return (async function* () {
+          yield {
+            type: 'result' as const,
+            subtype: 'success' as const,
+            is_error: false,
+            result: 'ok',
+          };
+        })();
+      },
+    }),
+    {
+      profile: never,
+      withCodex: never,
+      environment: never,
+      codexStore: 'keyring',
+      program: async () => ({
+        file: '/own/claude',
+        command: '/own/claude',
+        args: [],
+        env: { PATH: '/own' },
+      }),
+    },
+  );
+  const reply = await adapter.generate(
+    { provider: 'claude-sdk', model: 'sonnet', messages: [{ role: 'user', content: 'Hi' }] },
+    { apiKey: 'sk-saved', signal: AbortSignal.timeout(5000) },
+  );
+  assert.equal(reply, 'ok');
+  assert.equal(options.pathToClaudeCodeExecutable, '/own/claude');
+  assert.deepEqual(
+    [options.settingSources, options.skills, options.strictMcpConfig, options.persistSession],
+    [[], [], true, false],
+  );
+  assert.equal(options.extraArgs, undefined, 'Never --bare, which drops the sign-in.');
+  assert.deepEqual(options.env, {
+    PATH: '/own',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+  });
 });

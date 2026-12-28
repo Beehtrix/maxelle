@@ -7,10 +7,12 @@ import { test, type TestContext } from 'node:test';
 import {
   accountEnvironment,
   createAccounts,
+  claudePlanOpen,
   decodeLimits,
   trustedSignIn,
   type AccountHost,
 } from './accounts.js';
+import { createPrograms } from './programs.js';
 
 // Stands in for `codex app-server`: the state lives in a file, the sign-in ends when told to.
 const codex = `
@@ -246,4 +248,63 @@ test('Claude Code on a plan is never offered, and is asked again before every tu
   // Signed in to a plan since.
   signedIn.claude.billed = false;
   await assert.rejects(accounts.program('claude-sdk'), /API account/);
+});
+
+// The person's own Claude Code: how it is signed in is read from a file the test changes.
+async function claudeCode(t: TestContext, planOpen?: boolean) {
+  const root = await mkdtemp(join(tmpdir(), 'maxelle-claude-'));
+  const login = join(root, 'login');
+  const script = `#!${process.execPath}
+const method = require('node:fs').readFileSync(${JSON.stringify(login)}, 'utf8');
+if (process.argv[2] === 'auth')
+  console.log(JSON.stringify({ loggedIn: true, apiProvider: 'firstParty', authMethod: method, apiKeySource: '/login managed key' }));`;
+  await writeFile(join(root, 'claude'), script, { mode: 0o755 });
+  await writeFile(login, 'claude.ai');
+  const host: AccountHost = {
+    start: (provider) => assert.fail('Maxelle started its own CLI for ' + provider),
+    openUrl: () => assert.fail('Opened a page.'),
+    programs: createPrograms({ folders: [root] }),
+  };
+  const accounts = createAccounts(join(root, 'accounts'), host, planOpen);
+  t.after(async () => {
+    accounts.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+  const status = async () => (await accounts.statuses())['claude-sdk'];
+  const signIn = (method: string) => writeFile(login, method);
+  return { accounts, status, signIn, root };
+}
+const posix = process.platform !== 'win32';
+
+test('a Claude plan stays shut, also for a choice saved before', { skip: !posix }, async (t) => {
+  assert.equal(claudePlanOpen, false);
+  const { accounts, status, signIn, root } = await claudeCode(t);
+  assert.equal((await status()).program, undefined, 'No button.');
+  await assert.rejects(accounts.use('claude-sdk'), /API account/);
+  assert.equal(await accounts.program('claude-sdk'), undefined);
+
+  await mkdir(join(root, 'accounts'), { recursive: true });
+  await writeFile(join(root, 'accounts', 'claude-sdk-local'), '');
+  await assert.rejects(accounts.program('claude-sdk'), /API account/);
+  assert.equal((await status()).state, 'signed-out');
+  // A key of the API account needs no switch.
+  await signIn('api_key');
+  assert.ok(await accounts.program('claude-sdk'));
+});
+
+test('with the switch on, a Claude plan takes one click', { skip: !posix }, async (t) => {
+  const { accounts, status, signIn } = await claudeCode(t, true);
+  assert.deepEqual(await status(), {
+    state: 'signed-out',
+    label: 'Claude plan',
+    error: '',
+    program: 'found',
+  });
+  assert.equal(await accounts.program('claude-sdk'), undefined, 'Nothing runs before the click.');
+  await accounts.use('claude-sdk');
+  assert.equal((await status()).label, 'Claude plan on this computer');
+  assert.ok(await accounts.program('claude-sdk'));
+  // The login kind is asked again right before a turn.
+  await signIn('oauth_token');
+  await assert.rejects(accounts.program('claude-sdk'), /Sign in to Claude Code/);
 });

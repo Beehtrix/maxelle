@@ -11,7 +11,7 @@ export interface ProgramState {
   version: string;
   /** Antigravity only says so when it is asked to work. */
   signedIn: boolean;
-  /** Codex signed in with a ChatGPT plan. */
+  /** Signed in with a ChatGPT or Claude plan. */
   plan: boolean;
   /** Claude Code signed in with a key billed to the API account. */
   billed: boolean;
@@ -158,13 +158,12 @@ export function createPrograms({
         /* Not signed in, as far as Maxelle can tell. */
       }
       state.signedIn = value.loggedIn === true;
-      // Anthropic does not let other apps run on Claude plans. Only a key from signing in to the
-      // Console counts: a key from settings or the environment would not reach a turn.
+      const own = state.signedIn && value.apiProvider === 'firstParty';
+      state.plan = own && value.authMethod === 'claude.ai';
+      // Only a key from signing in to the Console counts: a key from settings or the environment
+      // would not reach a turn.
       state.billed =
-        state.signedIn &&
-        value.authMethod === 'api_key' &&
-        value.apiProvider === 'firstParty' &&
-        value.apiKeySource === '/login managed key';
+        own && value.authMethod === 'api_key' && value.apiKeySource === '/login managed key';
     }
     return state;
   }

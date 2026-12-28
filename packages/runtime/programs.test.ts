@@ -62,9 +62,9 @@ test('only a Claude Code key of the API account counts', { skip: !posix }, async
   const status = (value: object) =>
     JSON.stringify({ loggedIn: true, apiProvider: 'firstParty', ...value });
   const console = { authMethod: 'api_key', apiKeySource: '/login managed key' };
-  for (const [text, billed] of [
+  for (const [text, billed, plan = false] of [
     [status(console), true],
-    [status({ authMethod: 'claude.ai', email: 'secret@example.com' }), false],
+    [status({ authMethod: 'claude.ai', email: 'secret@example.com' }), false, true],
     [status({ authMethod: 'oauth_token' }), false],
     [status({ authMethod: 'api_key', apiKeySource: 'ANTHROPIC_API_KEY' }), false],
     [status({ authMethod: 'api_key_helper', apiKeySource: 'apiKeyHelper' }), false],
@@ -78,7 +78,7 @@ test('only a Claude Code key of the API account counts', { skip: !posix }, async
       `process.argv[2] === 'auth' && process.stdout.write(${JSON.stringify(text)});`,
     );
     const state = await createPrograms({ folders: [folder] }).inspect('claude');
-    assert.equal(state.billed, billed, text);
+    assert.deepEqual([state.billed, state.plan], [billed, plan], text);
   }
 });
 
