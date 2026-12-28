@@ -21,7 +21,7 @@ import { Presence } from './presence.js';
 import { approvalDialog, approvalForm, approvalSection } from './views/approvals.js';
 import { keptVisits, sharedVisits, Visits, type VisitAsk } from './visits.js';
 import { visitCard, visitList, visitRows } from './views/visits.js';
-import { companyOf } from './views/rooms.js';
+import { receiverOf } from './views/rooms.js';
 import { decodeCatalog } from './integration-responses.js';
 import { Social } from './social.js';
 import * as core from '@maxelle/core';
@@ -3194,7 +3194,7 @@ async function requestReply(
         : added;
     });
     if (visiting.period && visited) {
-      const asked = { roomId, agentId, period: visiting.period, provider: companyOf(provider) };
+      const asked = { roomId, agentId, period: visiting.period, provider: receiverOf(provider) };
       visits.ask(id, asked);
       // A model on this computer gets them for the request the person just made.
       if (core.modelStaysHere(store.current, agentId)) localAsk = id;
@@ -3307,7 +3307,7 @@ async function visitAction(action: string, id: string) {
     return;
   }
   const { provider } = core.modelFor(store.current, asked.agentId);
-  const given = await visits.share(id, companyOf(provider));
+  const given = await visits.share(id, receiverOf(provider));
   render();
   if (given) await answerVisits(asked, sharedVisits(given));
 }

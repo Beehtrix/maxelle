@@ -56,6 +56,7 @@ Scan a code from your computer and your conversations, plan, automations and age
 - **Documents.** Make, read and edit them offline, and export them. With Premium they are the same on every device.
 - **Dictation.** Speech becomes text on the phone.
 - **Reminders at a place.** Name a place on the iPhone and get reminded when you arrive. Where it is stays on the phone.
+- **Places you visit.** Off until you turn it on. The iPhone keeps a log of where you were and suggests routines, such as the gym every Tuesday. You can send it to your computer and ask how much time you spent somewhere.
 - **Widgets.** Your day on the home screen, and on the iPhone the work of your agents on the lock screen.
 
 ## Not ready yet

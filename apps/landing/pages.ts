@@ -18,7 +18,7 @@ export const operator = {
   numbers: 'KRS 0001270835, NIP 6443603574, REGON 545865206',
 };
 
-const updated = 'Last updated December 27, 2026.';
+const updated = 'Last updated December 28, 2026.';
 
 export function pages({ name, email, address, numbers }: typeof operator): Page[] {
   const contact: Page = {
@@ -88,10 +88,20 @@ export function pages({ name, email, address, numbers }: typeof operator): Page[
         [
           'Places on your tasks and events',
           'You can put a place on a task or an event. You give the place a name. The name, what it belongs to and whether to remind you there are part of your workspace, and sync in the same encrypted copy when syncing is on. A mark that one of your phones knows where the place is travels with them.',
-          'The exact point on the map stays on the phone where you set it. We never receive it. We add no address to a place, but a name you type yourself syncs as you wrote it, also when it is an address. The app does not give the names of your places to a model. A model sees one only when you write it in a message.',
+          'The exact point on the map stays on the phone where you set it. We never receive it. We add no address to a place, but a name you type yourself syncs as you wrote it, also when it is an address. The app does not give the names of your places to a model, except with visits you agree to share, described below. Otherwise a model sees one only when you write it in a message.',
           'When you search for an address, it goes to the map service of your phone’s system. On an iPhone that is Apple. When you tap “Take me there”, the destination goes to the map app you chose. Their own privacy policies apply.',
           'When you ask for places near you and location is allowed, your iPhone sends what to look for and your position to Apple’s map search. So that the agent can choose and answer, your position at that moment, rounded to about ten meters, and the places found go to the model you picked. With the models of a Maxelle plan they pass through our server to the provider of the model, and we do not store them. This happens only for that answer. Your position is not saved in the conversation and does not sync. On other phones the request opens the map app instead.',
-          'On an iPhone, you can be reminded when you arrive or leave. The system watches for the place. Maxelle keeps no record of where you go. Using your location is optional, and you can turn it off in the settings of your phone. We do this to provide the feature you asked for. A place stays until you delete it.',
+          'On an iPhone, you can be reminded when you arrive or leave. The system watches for the place. Maxelle keeps no record of where you go, unless you turn on “Places I visit”. Using your location is optional, and you can turn it off in the settings of your phone. We do this to provide the feature you asked for. A place stays until you delete it.',
+        ],
+        [
+          'Places you visit',
+          'This is off unless you turn it on, on an iPhone. Your phone then notes when you arrive at a place and when you leave, also when the app is closed. Maxelle uses this on your phone to show you a log and suggest routines. Visits are deleted after 56 days. A place you have not named is kept only roughly, to about 110 meters, and is deleted 28 days after your last visit.',
+          'Where you go can say something about your health, religion or private life. That is why we ask for your explicit consent. We do not try to work out what kind of place it is, and you can leave any place out.',
+          'A second switch sends visits to your own computer. It is off too. Only the names you gave to places and the times, rounded to 5 minutes, are sent. We add no addresses or coordinates, and places without a name are never sent. They pass through our database in Frankfurt, encrypted with a key that only your phone and the computers you connect to it have. We cannot read them. We see that something was sent, when and how large it is.',
+          'Visits are kept out of work in the cloud. That machine does not get the key, even when the switch for working in the cloud is on. A summary you ask for becomes part of your conversation and is treated like any other message there.',
+          'A cloud model gets visits only when you agree, each time. It then receives the names of places and the times.',
+          'You can take your consent back at any time with the same switches. Turning off “Send visits to my computer” deletes them from our database at once and from your computer the next time it connects. Turning off “Places I visit” also deletes them from your phone. Backups of our database are gone after 7 days. What was done before you turned it off stays lawful.',
+          'You need to be 16 or older to use this. Do not use it to follow another person.',
         ],
         [
           'The lock screen of your phone',
@@ -137,7 +147,7 @@ export function pages({ name, email, address, numbers }: typeof operator): Page[
         ],
         [
           'Your rights',
-          `You can ask us for access to the personal data we hold about you, and for its correction, deletion, restriction or transfer. You can object to its use, and complain to the data protection authority where you live. Data in the app is in your hands: you can delete it there at any time.`,
+          `You can ask us for access to the personal data we hold about you, and for its correction, deletion, restriction or transfer. You can object to its use, and complain to the data protection authority where you live. Where we rely on your consent, you can withdraw it at any time. Data in the app is in your hands: you can delete it there at any time.`,
         ],
         ['Changes', 'When this policy changes, the new version appears here with a new date.'],
       ],
@@ -157,6 +167,7 @@ export function pages({ name, email, address, numbers }: typeof operator): Page[
         [
           'Using the app',
           'You may install Maxelle and use it for private and business purposes. Do not use it to break the law, to harm others or to get into systems you have no right to use.',
+          'Do not use Maxelle to follow where another person goes, including an employee, a partner or a family member. Visited places are for people aged 16 or older, about themselves.',
         ],
         [
           'AI makes mistakes',

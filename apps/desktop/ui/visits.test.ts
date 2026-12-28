@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addMessage, createRoom, createWorkspace, parseWorkspace } from '@maxelle/core';
 import { conversationContext } from './conversation-context.js';
+import { receiverOf } from './views/rooms.js';
 import { visitCard, visitList, visitRows } from './views/visits.js';
 import { keptVisits, sharedVisits, Visits, type VisitsState } from './visits.js';
 
@@ -131,4 +132,9 @@ test('the tool is there only with visits and a person, and never carries them', 
   // What was built for the request is not in the workspace.
   const kept = JSON.stringify(parseWorkspace(JSON.parse(JSON.stringify(workspace))));
   assert.ok(!kept.includes('Zorza'));
+});
+
+test('the question names who reads the visits, not the plan they are paid with', () => {
+  assert.equal(receiverOf('maxelle'), 'OpenAI or Anthropic');
+  assert.equal(receiverOf('gemini'), 'Google');
 });

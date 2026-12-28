@@ -422,7 +422,10 @@ const companies: Record<string, string> = {
   gemini: 'Google',
   maxelle: 'Maxelle',
 };
-export const companyOf = (provider: string): string => companies[provider] ?? labelOf(provider);
+const companyOf = (provider: string): string => companies[provider] ?? labelOf(provider);
+/** Who reads what is sent. The models of a Maxelle plan belong to others. */
+export const receiverOf = (provider: string): string =>
+  provider === 'maxelle' ? 'OpenAI or Anthropic' : companyOf(provider);
 export function thread(
   s: Workspace,
   room: Room,
