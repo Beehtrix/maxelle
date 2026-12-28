@@ -98,6 +98,14 @@ export const otherAssistants = [
       { text: 'Restart the Gateway.', lines: [] },
     ],
   },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    agent: 'Antigravity',
+    model: 'antigravity',
+    /** Started by Maxelle, so there is no address, key or setup. */
+    program: 'agy',
+  },
 ] as const;
 export type OtherAssistant = (typeof otherAssistants)[number];
 export const otherAssistant = (provider: string): OtherAssistant | undefined =>

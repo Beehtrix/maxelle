@@ -51,16 +51,23 @@ export class OtherAssistants {
   }
 
   get view():
-    | { assistant: OtherAssistant; address: string; connected: boolean; reachable: boolean }[]
+    | {
+        assistant: OtherAssistant;
+        address: string;
+        connected: boolean;
+        reachable: boolean;
+        found: boolean;
+      }[]
     | undefined {
     if (!this.bridge) return undefined;
     return otherAssistants.map((assistant) => {
       const status = this.statuses?.find(({ id }) => id === assistant.id);
       return {
         assistant,
-        address: status?.address || assistant.address,
+        address: status?.address || ('address' in assistant ? assistant.address : ''),
         connected: status?.connected === true,
         reachable: status?.reachable !== false,
+        found: status?.found === true,
       };
     });
   }

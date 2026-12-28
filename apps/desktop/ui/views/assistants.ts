@@ -4,12 +4,17 @@ import { act } from './activity.js';
 
 type Entry = NonNullable<OtherAssistants['view']>[number];
 
-const status = ({ connected, reachable, address }: Entry) =>
-  !connected
-    ? 'Not connected'
-    : reachable
-      ? 'Connected · ' + address.replace(/^https?:\/\//, '')
-      : 'Cannot reach it';
+const alone = 'Works with its own settings and can read files on this computer.';
+const status = ({ assistant, connected, reachable, address }: Entry) =>
+  'program' in assistant
+    ? connected && !reachable
+      ? 'Not found on this computer'
+      : (connected ? 'Connected. ' : '') + alone
+    : !connected
+      ? 'Not connected'
+      : reachable
+        ? 'Connected · ' + address.replace(/^https?:\/\//, '')
+        : 'Cannot reach it';
 
 export function assistantsSection(view: OtherAssistants['view']): string {
   if (!view) return '<p class="set-lead">Available in the desktop app.</p>';
@@ -17,16 +22,17 @@ export function assistantsSection(view: OtherAssistants['view']): string {
     '<p class="set-lead">Talk to an assistant you already run on this computer, and mention it like an agent.</p>' +
     '<ul class="set-panel row-list row-compact" aria-label="Other assistants">' +
     view
+      // One that runs as a program is listed only where there is something to connect.
+      .filter((entry) => !('program' in entry.assistant) || entry.found || entry.connected)
       .map((entry) => {
         const { id, name } = entry.assistant;
+        const program = 'program' in entry.assistant;
+        const action = !program ? 'open' : entry.connected ? 'remove' : 'connect';
+        const label = entry.connected ? (program ? 'Disconnect' : 'Edit') : 'Connect';
         return (
           `<li class="set-row" data-key="outside:${id}"><span class="row-glyph">${icon('computer')}</span>` +
           `<span class="set-copy"><span class="set-title">${e(name)}</span><span class="set-hint">${e(status(entry))}</span></span>` +
-          act('outside-open', entry.connected ? 'Edit' : 'Connect', {
-            id,
-            variant: 'ghost',
-            aria: (entry.connected ? 'Edit ' : 'Connect ') + name,
-          }) +
+          act('outside-' + action, label, { id, variant: 'ghost', aria: label + ' ' + name }) +
           '</li>'
         );
       })
@@ -37,6 +43,7 @@ export function assistantsSection(view: OtherAssistants['view']): string {
 
 /** Where the decision to connect is made, with everything it means. */
 export function assistantDialog({ assistant, address, connected }: Entry): string {
+  if (!('steps' in assistant)) return '';
   const { id, name, secret, steps } = assistant;
   return (
     `<form class="stack" id="outside-${id}">` +

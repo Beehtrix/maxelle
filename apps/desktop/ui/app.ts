@@ -5029,6 +5029,20 @@ async function handleAction(
       if (entry) modal(entry.assistant.name, assistantDialog(entry));
       break;
     }
+    case 'outside-connect': {
+      const assistant = otherAssistant(id);
+      if (!assistant) break;
+      button.disabled = true;
+      button.textContent = 'Connecting…';
+      try {
+        await assistants.connect(id, '', '');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Connect';
+      }
+      await addOutsideAgent(assistant);
+      break;
+    }
     case 'outside-remove':
       await assistants.disconnect(id);
       render();
@@ -5164,6 +5178,9 @@ async function connectOutside(form: HTMLFormElement) {
   await assistants.connect(assistant.id, String(data.get('address')), String(data.get('key')));
   if (key) key.value = '';
   close();
+  await addOutsideAgent(assistant);
+}
+async function addOutsideAgent(assistant: OtherAssistant) {
   if (!store.current.agents.some((agent) => agent.model?.provider === assistant.id))
     await commit((s) =>
       core.addAgent(s, {

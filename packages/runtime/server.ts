@@ -317,7 +317,7 @@ const server = await startServer({
     };
   },
   cloud,
-  assistants: createAssistants,
+  assistants: (parts) => createAssistants(parts, { programs }),
   providers: ({ vault, dataDir }) =>
     (own = createOwnProviders({ vault, path: join(dirname(dataDir), 'providers.json') })),
   approvals: createApprovals,

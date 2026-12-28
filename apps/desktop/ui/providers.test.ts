@@ -4,7 +4,8 @@ import { OtherAssistants } from './assistants.js';
 import { assistantDialog, assistantsSection } from './views/assistants.js';
 import { modelList, shortName } from './views/model-list.js';
 import type { ChooserState } from './views/models.js';
-import { defaultReady, providersView } from './views/providers.js';
+import { modelChooser } from './views/models.js';
+import { addList, defaultReady, providersView } from './views/providers.js';
 
 const out = { state: 'signed-out', label: '', error: '' } as const;
 const signedIn = { state: 'signed-in', label: 'ChatGPT Pro', error: '' } as const;
@@ -140,4 +141,49 @@ test('the plan quota is offered only when the service has it, and nothing takes 
   const on = providersView(saved, state({ maxelle: true }));
   assert.match(on, /None of them may keep it or train on it\./);
   assert.match(on, /Included in your Maxelle plan\. No key or other account needed\./);
+});
+
+test('a program found on this computer takes one click, and is only stopped being used', () => {
+  const found = { ...out, program: 'found' } as const;
+  const offered = state({ statuses: { 'codex-sdk': found, 'claude-sdk': out } });
+  assert.match(addList(offered), /data-action="account-use"[^>]*>.*Use Codex on this computer/);
+  assert.doesNotMatch(addList(offered), /Claude Code/);
+  const chooser = modelChooser(
+    { provider: '', model: '', local: false, custom: false },
+    { ...offered, maxelle: true },
+  );
+  assert.ok(chooser.indexOf('data-id="codex-sdk"') < chooser.indexOf('data-id="maxelle"'));
+  const used = state({
+    statuses: {
+      'codex-sdk': { ...signedIn, label: 'ChatGPT on this computer', program: 'used' },
+      'claude-sdk': out,
+    },
+  });
+  const rows = providersView({ provider: 'codex-sdk', model: 'gpt' }, used);
+  assert.match(rows, /Stop using/);
+  assert.doesNotMatch(rows, /Sign out/);
+});
+
+test('a program on this computer is listed only where it was found, with one button', async () => {
+  let found = false;
+  let connected = false;
+  const assistants = new OtherAssistants(
+    {
+      statuses: async () => [{ id: 'antigravity', address: '', connected, found }],
+      connect: async () => void (connected = true),
+      disconnect: async () => {},
+    },
+    () => {},
+  );
+  assistants.load();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.doesNotMatch(assistantsSection(assistants.view), /Antigravity/);
+  found = true;
+  await assistants.connect('antigravity', '', '');
+  const html = assistantsSection(assistants.view);
+  assert.match(
+    html,
+    /Connected\. Works with its own settings and can read files on this computer\./,
+  );
+  assert.match(html, /data-action="outside-remove" data-id="antigravity"/);
 });

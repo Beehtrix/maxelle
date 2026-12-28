@@ -441,9 +441,15 @@ fn route(method: &str, path: &str) -> Option<Method> {
             Some(Method::DELETE)
         }
         ("GET", ["", "v1", "assistants"]) => Some(Method::GET),
-        ("POST", ["", "v1", "assistants", "hermes" | "openclaw"]) => Some(Method::POST),
-        ("DELETE", ["", "v1", "assistants", "hermes" | "openclaw"]) => Some(Method::DELETE),
-        ("POST", ["", "v1", "assistants", "hermes" | "openclaw", "reply"]) => Some(Method::POST),
+        ("POST", ["", "v1", "assistants", "hermes" | "openclaw" | "antigravity"]) => {
+            Some(Method::POST)
+        }
+        ("DELETE", ["", "v1", "assistants", "hermes" | "openclaw" | "antigravity"]) => {
+            Some(Method::DELETE)
+        }
+        ("POST", ["", "v1", "assistants", "hermes" | "openclaw" | "antigravity", "reply"]) => {
+            Some(Method::POST)
+        }
         ("POST", ["", "v1", "drafts", id, "stop"]) if valid_id(id) => Some(Method::POST),
         ("POST", ["", "v1", "control", id, "answer" | "stop"]) if valid_id(id) => {
             Some(Method::POST)
@@ -1071,7 +1077,7 @@ mod tests {
             if cfg!(target_os = "macos") && path == "/v1/project/folder" {
                 continue;
             }
-            for assistant in ["hermes", "openclaw"] {
+            for assistant in ["hermes", "openclaw", "antigravity"] {
                 let path = path
                     .replace("{id}", "a-1")
                     .replace("{provider}", "own-example")
@@ -1209,7 +1215,7 @@ mod tests {
 
     #[test]
     fn assistant_routes_name_each_assistant() {
-        for name in ["hermes", "openclaw"] {
+        for name in ["hermes", "openclaw", "antigravity"] {
             assert!(route("POST", &format!("/v1/assistants/{name}")).is_some());
             assert!(route("DELETE", &format!("/v1/assistants/{name}")).is_some());
             assert!(route("POST", &format!("/v1/assistants/{name}/reply")).is_some());

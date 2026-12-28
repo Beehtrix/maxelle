@@ -13,6 +13,7 @@ const computerOnly: Record<string, string> = {
   ollama: 'Ollama',
   'codex-sdk': 'Codex',
   'claude-sdk': 'Claude Code',
+  antigravity: 'Antigravity',
 };
 const nameOf = ({ provider, model }: ModelChoice) =>
   provider === planQuota.id

@@ -1028,6 +1028,7 @@ export async function startServer({
     server,
     address,
     close: async () => {
+      assistants?.close?.();
       const stopped = programs.close();
       for (const stop of stops.values()) stop.abort();
       await new Promise<void>((resolve, reject) => {

@@ -550,6 +550,8 @@ export interface AssistantStatus {
   connected: boolean;
   /** Absent for one that is not connected. */
   reachable?: boolean;
+  /** For one that runs as a program: whether it is on this computer. */
+  found?: boolean;
 }
 export async function assistantStatuses(): Promise<AssistantStatus[]> {
   const value = await integrationRequest('GET', '/v1/assistants');
@@ -561,6 +563,7 @@ export async function assistantStatuses(): Promise<AssistantStatus[]> {
           address: String(entry.address ?? ''),
           connected: entry.connected === true,
           ...(typeof entry.reachable === 'boolean' ? { reachable: entry.reachable } : {}),
+          ...(typeof entry.found === 'boolean' ? { found: entry.found } : {}),
         }
       : unexpected('assistants'),
   );

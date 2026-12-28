@@ -1,7 +1,6 @@
 import { otherAssistant } from '../catalog.js';
-import { AssistantError, type AssistantTarget } from './contract.js';
+import { AssistantError, maxReply, type AssistantTarget } from './contract.js';
 
-const maxReply = 32000;
 const maxStream = 4 * 1024 * 1024;
 
 /** Only this computer. Returns the origin, so a path cannot send the key somewhere unexpected. */
