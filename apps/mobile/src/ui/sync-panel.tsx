@@ -160,7 +160,6 @@ export function SyncPanel() {
       {problem}
       {on ? (
         <>
-          <Line />
           {cloud.work && cloud.plan !== 'basic' ? (
             <>
               <Line />
