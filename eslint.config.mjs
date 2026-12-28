@@ -13,6 +13,7 @@ export default defineConfig([
       'apps/landing/*.ts',
       'apps/mobile/{src,tests}/**/*.{ts,tsx}',
       'apps/mobile/editor/*.ts',
+      'apps/mobile/routines/*.ts',
     ],
     extends: [tseslint.configs.recommended],
     rules: {

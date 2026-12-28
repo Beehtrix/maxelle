@@ -22,6 +22,7 @@ import { useKeyboardOpen } from '../../ui/floating';
 import { HomeRow } from '../../ui/home-row';
 import { Icon } from '../../ui/icon';
 import { PixelPortrait } from '../../ui/pixel-portrait';
+import { RoutineRow } from '../../ui/routine-row';
 import { Screen } from '../../ui/screen';
 import { T } from '../../ui/text';
 import { colors } from '../../ui/theme';
@@ -100,6 +101,7 @@ export default function Home() {
           {keyboard || !soon || soon.kind === 'outside' ? null : (
             <GoThere kind={soon.kind} id={soon.id} />
           )}
+          {keyboard ? null : <RoutineRow />}
           {keyboard || !starting ? null : (
             <FirstSteps steps={steps} onHide={() => void services.dismissSteps()} />
           )}

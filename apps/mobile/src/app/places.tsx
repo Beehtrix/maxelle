@@ -1,9 +1,11 @@
 import type { Place, Workspace } from '@maxelle/core';
 import { placeNameLimit } from '@maxelle/core';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { mapApps, placeLimit } from '../logic/places';
 import { useServices, useWorkspace } from '../services/context';
+import { Confirm } from '../ui/confirm';
 import { Button, Empty, Field, Line, Notice } from '../ui/controls';
 import { Icon } from '../ui/icon';
 import { MapSheet } from '../ui/map-sheet';
@@ -14,6 +16,7 @@ import { T } from '../ui/text';
 import { colors } from '../ui/theme';
 import { usePlaces } from '../ui/use-places';
 import { useRun } from '../ui/use-run';
+import { useVisits } from '../ui/use-visits';
 
 const count = (number: number, noun: string) =>
   number ? [`${number} ${noun}${number === 1 ? '' : 's'}`] : [];
@@ -35,6 +38,8 @@ export default function Places() {
   const workspace = useWorkspace();
   const { places } = useServices();
   const { points, mapApp, waiting } = usePlaces();
+  const { on: recording } = useVisits();
+  const router = useRouter();
   const [open, setOpen] = useState('');
   const [choosing, setChoosing] = useState(false);
   const [erasing, setErasing] = useState(false);
@@ -46,9 +51,25 @@ export default function Places() {
   return (
     <Screen back title="Your places">
       <T kind="note">
-        The places you named, and nothing about where you go. Exact points stay on this phone. Names
-        sync with your tasks and events.
+        {recording
+          ? 'The places you named. Exact points stay on this phone. Names sync with your tasks and events.'
+          : 'The places you named, and nothing about where you go. Exact points stay on this phone. Names sync with your tasks and events.'}
       </T>
+      {recording ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Places I visit, On. Your phone notes where you go."
+          onPress={() => router.push('/visits')}
+          style={styles.row}
+        >
+          <View style={styles.dot} />
+          <View style={{ flex: 1 }}>
+            <T kind="item">Places I visit</T>
+            <T kind="small">On. Your phone notes where you go.</T>
+          </View>
+          <Icon name="right" size={16} color={colors.dim} />
+        </Pressable>
+      ) : null}
       {system === 'android' ? (
         <T kind="small">Android cannot remind you at a place yet. Directions work.</T>
       ) : null}
@@ -117,38 +138,6 @@ export default function Places() {
   );
 }
 
-function Confirm({
-  title,
-  text,
-  action,
-  onAction,
-  onClose,
-}: {
-  title: string;
-  text: string;
-  action: string;
-  onAction(): void;
-  onClose(): void;
-}) {
-  const { ref, close } = useSheet(onClose);
-  return (
-    <Sheet ref={ref} onClose={onClose}>
-      <T kind="heading" accessibilityRole="header">
-        {title}
-      </T>
-      <T kind="note">{text}</T>
-      <Button
-        label={action}
-        onPress={() => {
-          onAction();
-          close();
-        }}
-      />
-      <Button label="Keep it" kind="secondary" onPress={close} />
-    </Sheet>
-  );
-}
-
 function Details({ place, onClose }: { place: Place; onClose(): void }) {
   const { places } = useServices();
   const { ref, close } = useSheet(onClose);
@@ -201,4 +190,5 @@ function Details({ place, onClose }: { place: Place; onClose(): void }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.solid },
 });

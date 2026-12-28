@@ -24,7 +24,13 @@ import { DateField, TimeField } from '../ui/when';
 import { useWhere, Where } from '../ui/where';
 
 export default function Add() {
-  const params = useLocalSearchParams<{ kind?: string; id?: string; date?: string }>();
+  const params = useLocalSearchParams<{
+    kind?: string;
+    id?: string;
+    date?: string;
+    title?: string;
+    time?: string;
+  }>();
   const workspace = useWorkspace();
   const services = useServices();
   const router = useRouter();
@@ -34,7 +40,11 @@ export default function Add() {
   const editing = task ?? event;
 
   const [isEvent, setEvent] = useState(params.kind === 'event');
-  const [draft, setDraft] = useState(() => draftOf(task, event, params.date ?? dayKey(new Date())));
+  const [draft, setDraft] = useState(() => ({
+    ...draftOf(task, event, params.date ?? dayKey(new Date())),
+    // A new entry may come filled in from a suggestion.
+    ...(!params.id && params.title ? { title: params.title, time: params.time ?? '' } : {}),
+  }));
   const [error, setError] = useState('');
   const goes = event ? goesOf(workspace, event.id) : undefined;
   const usual = {

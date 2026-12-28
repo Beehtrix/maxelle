@@ -1,5 +1,8 @@
 {
   "platforms": ["apple", "android"],
-  "apple": { "modules": ["MaxellePlacesModule"] },
+  "apple": {
+    "modules": ["MaxellePlacesModule", "MaxelleVisitsModule"],
+    "appDelegateSubscribers": ["VisitsAppDelegate"]
+  },
   "android": { "modules": ["expo.modules.maxelleplaces.MaxellePlacesModule"] }
 }

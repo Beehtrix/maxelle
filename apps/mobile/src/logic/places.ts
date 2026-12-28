@@ -238,6 +238,7 @@ export function createPlaces(
       return () => void listeners.delete(listener);
     },
     replan,
+    points: () => change(async (data) => data.points),
     async setPoint(placeId: string, point: Point): Promise<void> {
       await change(async (data) => {
         data.points = { ...data.points, [placeId]: point };

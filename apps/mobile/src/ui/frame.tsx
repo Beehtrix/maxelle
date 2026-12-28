@@ -6,6 +6,7 @@ import type { Services } from '../services/services';
 import { Button, Empty } from './controls';
 import { Opening } from './opening';
 import { useReducedMotion } from './reduced-motion';
+import { RoutineEngine } from './routine-engine';
 import { colors } from './theme';
 
 export { useReducedMotion };
@@ -54,6 +55,7 @@ export function Frame({ services, ready }: { services: Services; ready: boolean 
               animation: reduced ? 'none' : 'default',
             }}
           />
+          <RoutineEngine />
         </Gate>
         <Opening ready={ready} />
       </ServicesProvider>
