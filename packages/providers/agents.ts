@@ -73,6 +73,14 @@ async function isolatedTurn(run: (root: string, work: string) => Promise<string>
 }
 
 /** Profiles created by a sign-in on the vendor's own page. Tokens stay with the vendor CLI. */
+/** A CLI the person installed and signed in to on their own, with what it needs to start. */
+export interface LocalProgram {
+  file: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
 export interface SignedInProfiles {
   profile(provider: 'codex-sdk' | 'claude-sdk'): Promise<string | undefined>;
   withCodex<T>(run: (home: string) => Promise<T>): Promise<T>;
