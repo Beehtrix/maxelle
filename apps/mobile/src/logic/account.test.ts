@@ -91,6 +91,8 @@ function phone(sql: Sql, emailSignIn = true) {
   return { account, store, seen, auth, apple };
 }
 
+const chosen = 'river-lamp-42';
+
 test('a code from an email signs the phone in, after a wrong one and not too often', async () => {
   const { db, sql } = await service();
   const { account, auth } = phone(sql);
@@ -100,13 +102,19 @@ test('a code from an email signs the phone in, after a wrong one and not too oft
   auth.mailBroken = false;
   assert.equal((await account.email('ola@example.com')).mail?.email, 'ola@example.com');
   await assert.rejects(account.email('ola@example.com'), { status: 429 });
-  await assert.rejects(account.otp('000000'), /wrong or has expired/);
+  await assert.rejects(account.otp('000000', chosen), /wrong or has expired/);
   assert.equal((await account.status()).error, 'That code is wrong or has expired.');
   auth.limited = true;
-  await assert.rejects(account.otp(auth.codeFor('ola@example.com')), /Wait 42 seconds/);
+  await assert.rejects(account.otp(auth.codeFor('ola@example.com'), chosen), /Wait 42 seconds/);
   auth.limited = false;
-  const signed = await account.otp(auth.codeFor('ola@example.com'));
+  const signed = await account.otp(auth.codeFor('ola@example.com'), chosen);
   assert.deepEqual([signed.state, signed.mail, signed.error], ['on', undefined, '']);
+  await account.step('leave');
+  await assert.rejects(
+    account.password('ola@example.com', 'wrong'),
+    /email or the password is wrong/,
+  );
+  assert.equal((await account.password('ola@example.com', chosen)).state, 'on');
   await account.step('leave');
   assert.equal(auth.sessionsOf('ola'), 0);
   await db.close();
@@ -131,7 +139,7 @@ test('while the email sign-in is off the phone refuses it and asks nobody', asyn
   const { db, sql } = await service();
   const { account, seen } = phone(sql, false);
   await assert.rejects(account.email('ola@example.com'), { status: 404 });
-  await assert.rejects(account.otp('123456'), { status: 404 });
+  await assert.rejects(account.otp('123456', chosen), { status: 404 });
   assert.equal(seen.length, 0);
   await db.close();
 });

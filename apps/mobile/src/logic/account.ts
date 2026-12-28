@@ -3,16 +3,16 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { nextRunOn, parseWorkspace, reminders, type Workspace } from '@maxelle/core';
 import {
   authorizeUrl,
-  codeOf,
+  createCodeSignIn,
   emailOf,
   exchangeApple,
   exchangeCode,
   renew,
   resendMs,
   sendCode,
+  signInWithPassword,
   signOut,
   SignInError,
-  verifyCode,
   type Provider,
   type Send,
   type Tokens,
@@ -165,6 +165,7 @@ export function createAccount(options: AccountOptions) {
   }
 
   const send: Send = (url, init, ms) => limited(url, init, ms);
+  const withCode = createCodeSignIn(send);
 
   async function keepTokens(tokens: Tokens, before?: Session): Promise<Session> {
     const session: Session = {
@@ -524,15 +525,21 @@ export function createAccount(options: AccountOptions) {
     return status();
   }
 
-  async function otp(typed: string): Promise<AccountStatus> {
+  async function otp(typed: string, password: string): Promise<AccountStatus> {
     needEmail();
     await attempting(async () => {
       const sent = mail;
       if (!sent) throw new AccountError(400, 'Ask for a new code.');
-      const tokens = await verifyCode(send, sent.email, codeOf(typed));
+      const tokens = await withCode(sent.email, typed, password);
       if (mail !== sent) throw new AccountError(409, 'Signing in was cancelled.');
       await welcome(tokens);
     });
+    return status();
+  }
+
+  async function password(address: string, typed: string): Promise<AccountStatus> {
+    needEmail();
+    await attempting(async () => welcome(await signInWithPassword(send, emailOf(address), typed)));
     return status();
   }
 
@@ -603,6 +610,7 @@ export function createAccount(options: AccountOptions) {
       if ((await read<CloudWork>('work'))?.on) await call('POST', '/api/worker', { step: 'wake' });
     },
     email,
+    password,
     otp,
     async step(
       step:

@@ -99,6 +99,7 @@ export async function fakeCloud() {
       }
       if (service === 'auth') {
         const made = auth.handle(origins.auth + rest, {
+          method: request.method!,
           headers: request.headers as Record<string, string>,
           body: body.toString(),
         });

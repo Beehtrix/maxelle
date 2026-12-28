@@ -324,7 +324,8 @@ export function createServices(platform: Platform) {
     },
     enter: (code) => account.enter(code),
     email: (address) => account.email(address),
-    otp: (code) => account.otp(code),
+    otp: (code, password) => account.otp(code, password),
+    password: (address, password) => account.password(address, password),
     sync: exchange,
     keep: async (ticket) => {
       await account.keep(ticket);
@@ -885,6 +886,7 @@ export function createServices(platform: Platform) {
       enter: sync.enter.bind(sync),
       email: sync.email.bind(sync),
       otp: sync.otp.bind(sync),
+      password: sync.password.bind(sync),
       now: () => sync.run(true),
       returned: () => {
         sync.returned();

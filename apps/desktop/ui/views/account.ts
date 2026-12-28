@@ -1,6 +1,7 @@
 import { escapeText as e, field, input } from '@maxelle/design-system';
 import { renderSVG } from 'uqr';
 import { cloudWork } from '../../../../packages/sync/plan.js';
+import { passwordLeast } from '../../../../packages/sync/auth.js';
 import { emailSignIn } from '../../../../packages/sync/cloud.js';
 import { pairText } from '../../../../packages/sync/pair.js';
 import type { CloudView } from '../cloud-sync.js';
@@ -17,7 +18,7 @@ const problem = (error: string) =>
 const what =
   '<p class="set-lead">Your conversations, tasks, calendar, agents, automations and profile sync. They are encrypted on this device first, so nobody at Maxelle can read them. Memory and learned routines stay in use on this device, and your phone gets an encrypted copy to show you. Connections do not sync.</p>';
 
-/** Google, GitHub and, while a mail server works, a code by email. */
+/** Google, GitHub, and an email with a password. */
 function signIn(error: string, email: boolean): string {
   return (
     '<div class="set-panel"><div class="set-form">' +
@@ -37,7 +38,18 @@ function signIn(error: string, email: boolean): string {
             attrs: { autocomplete: 'email', maxlength: 254, required: true },
           }),
         ) +
-        '<button type="submit" class="jx-button jx-button--secondary act">Continue</button></form>'
+        field(
+          'Password',
+          input({
+            name: 'password',
+            type: 'password',
+            attrs: { autocomplete: 'current-password', maxlength: 72, required: true },
+          }),
+        ) +
+        '<button type="submit" class="jx-button jx-button--secondary act">Sign in</button></form>' +
+        '<div>' +
+        act('cloud-new', 'New here, or forgot the password?', { variant: 'ghost' }) +
+        '</div>'
       : '') +
     '</div></div>' +
     problem(error)
@@ -53,7 +65,7 @@ function codeFromEmail(
   return (
     `<div class="set-panel"><form id="cloud-otp-form" class="set-form" data-drafts data-key="${e(email)}">` +
     '<div><p class="set-title">Check your email</p>' +
-    `<p class="set-hint" role="status">Enter the 6 digit code sent to ${e(email)}.${wait ? ' You can ask for a new one after a minute.' : ''}</p></div>` +
+    `<p class="set-hint" role="status">Enter the 6 digit code sent to ${e(email)} and choose a password. Other devices may ask you to sign in again.${wait ? ' You can ask for a new code after a minute.' : ''}</p></div>` +
     field(
       'Code',
       input({
@@ -63,7 +75,19 @@ function codeFromEmail(
           inputmode: 'numeric',
           spellcheck: 'false',
           required: true,
-          ...(error ? { 'aria-invalid': 'true' } : {}),
+        },
+      }),
+    ) +
+    field(
+      `New password, at least ${passwordLeast} characters`,
+      input({
+        name: 'password',
+        type: 'password',
+        attrs: {
+          autocomplete: 'new-password',
+          minlength: passwordLeast,
+          maxlength: 72,
+          required: true,
         },
       }),
     ) +

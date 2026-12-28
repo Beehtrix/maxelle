@@ -21,7 +21,6 @@ const person = {
   role: 'authenticated',
   is_anonymous: false,
   email: 'ann@example.com',
-  amr: [{ method: 'otp' }],
 };
 
 test('only a person’s token of either Supabase address is accepted', async () => {
@@ -44,7 +43,6 @@ test('only a person’s token of either Supabase address is accepted', async () 
     supabase.sign({ ...person, role: 'service_role' }),
     supabase.sign({ iss: 'supabase', role: 'service_role' }),
     supabase.sign({ ...person, is_anonymous: true }),
-    supabase.sign({ ...person, amr: [{ method: 'password' }] }),
     supabase.sign(without('sub')),
     supabase.sign(without('aud')),
     supabase.sign(without('is_anonymous')),

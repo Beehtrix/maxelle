@@ -24,11 +24,15 @@ test('while the email sign-in is off only Google and GitHub are offered', () => 
   }
 });
 
-test('with email on there is one field for the address, then one for the code', () => {
-  assert.match(accountSection(off, now, true), /id="cloud-email-form"/);
+test('with email on it asks for the address and password, then for a code and a new password', () => {
+  const start = accountSection(off, now, true);
+  assert.match(start, /id="cloud-email-form"/);
+  assert.match(start, /autocomplete="current-password"/);
+  assert.match(start, /data-action="cloud-new"/);
   const code = accountSection({ ...waiting, error: 'Wrong.' }, now, true);
   assert.match(code, /autocomplete="one-time-code"/);
   assert.match(code, /inputmode="numeric"/);
+  assert.match(code, /autocomplete="new-password"/);
   assert.match(code, /role="alert">Wrong\./);
   assert.match(code, /a&lt;b@c\.pl/);
   assert.match(code, /data-action="cloud-resend"[^>]*disabled/);

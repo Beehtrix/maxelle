@@ -55,6 +55,7 @@ import {
   cloudEmail,
   cloudEnterCode,
   cloudOtp,
+  cloudPassword,
   cloudKeep,
   cloudLook,
   documentsKeep,
@@ -850,6 +851,7 @@ const cloud: CloudSync = new CloudSync({
   enter: cloudEnterCode,
   email: cloudEmail,
   otp: cloudOtp,
+  password: cloudPassword,
   sync: async (workspace) => {
     const answer = await cloudSync(workspace);
     if (answer.keysChanged) Object.assign(ui, await providerStatus());
@@ -4594,6 +4596,11 @@ async function handleAction(
     case 'cloud-cancel':
       await cloud.act('cancel');
       break;
+    case 'cloud-new': {
+      const email = app.querySelector<HTMLInputElement>('#cloud-email-form [name=email]');
+      if (email?.reportValidity()) await signInStep(() => cloud.email(email.value));
+      break;
+    }
     case 'cloud-resend':
       if (cloud.view.mail) await cloud.email(cloud.view.mail.email);
       break;
@@ -5321,8 +5328,16 @@ document.addEventListener('click', (ev) => {
 });
 /** Moves the keyboard to what comes next: the code field, or the field to correct. */
 async function signInSubmit(form: HTMLFormElement): Promise<void> {
-  const typed = form.querySelector('input')?.value ?? '';
-  await (form.id === 'cloud-email-form' ? cloud.email(typed) : cloud.otp(typed));
+  const data = new FormData(form);
+  const typed = (name: string) => String(data.get(name) ?? '');
+  await signInStep(() =>
+    form.id === 'cloud-email-form'
+      ? cloud.password(typed('email'), typed('password'))
+      : cloud.otp(typed('otp'), typed('password')),
+  );
+}
+async function signInStep(step: () => Promise<void>): Promise<void> {
+  await step();
   render();
   const next = app.querySelector<HTMLInputElement>(
     '#cloud-otp-form input, #cloud-email-form input',
@@ -5334,11 +5349,16 @@ document.addEventListener('input', (ev) => {
   const input = ev.target;
   if (input instanceof HTMLElement && !(ev as InputEvent).isComposing && flowEditor.typed(input))
     return;
-  // A typed or pasted code goes by itself once it is whole.
-  if (input instanceof HTMLInputElement && input.form?.id === 'cloud-otp-form') {
+  // After a whole code, typed or pasted, comes the password.
+  if (
+    input instanceof HTMLInputElement &&
+    input.name === 'otp' &&
+    input.form?.id === 'cloud-otp-form'
+  ) {
     const digits = input.value.replace(/\D/g, '').slice(0, codeLength);
     if (digits !== input.value) input.value = digits;
-    if (digits.length === codeLength) input.form.requestSubmit();
+    if (digits.length === codeLength)
+      input.form.querySelector<HTMLInputElement>('[name=password]')?.focus();
     return;
   }
   if (

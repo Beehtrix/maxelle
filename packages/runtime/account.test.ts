@@ -450,13 +450,14 @@ test('a lost answer to a renewal, or a failing service, keeps the person', async
   }
 });
 
-test('a code from an email signs in, after a wrong one and not too often', async () => {
+test('a code from an email sets the password and signs in, after a wrong one and not too often', async () => {
   const here = await world();
   const { request, auth } = here;
   const laptop = device(here, request);
+  const password = 'river-lamp-42';
   const act = (step: string, body: Record<string, string> = {}) => laptop.account.act(step, body);
   await assert.rejects(act('email', { email: 'ann' }), { status: 400 });
-  await assert.rejects(act('otp', { code: '123456' }), /Ask for a new code/);
+  await assert.rejects(act('otp', { code: '123456', password }), /Ask for a new code/);
   auth.mailBroken = true;
   await assert.rejects(act('email', { email: 'ann@example.com' }), {
     status: 503,
@@ -467,18 +468,24 @@ test('a code from an email signs in, after a wrong one and not too often', async
   assert.equal(laptop.account.status().mail?.email, 'ann@example.com');
   await assert.rejects(act('email', { email: 'ann@example.com' }), { status: 429 });
   const sent = auth.codeFor('ann@example.com');
-  await assert.rejects(act('otp', { code: '12' }), /6 digits/);
-  await assert.rejects(act('otp', { code: '000000' }), {
+  await assert.rejects(act('otp', { code: '12', password }), /6 digits/);
+  await assert.rejects(act('otp', { code: '000000', password }), {
     status: 400,
     message: 'That code is wrong or has expired.',
   });
   auth.limited = true;
-  await assert.rejects(act('otp', { code: sent }), {
+  await assert.rejects(act('otp', { code: sent, password }), {
     status: 429,
     message: 'Too many tries. Wait 42 seconds and try again.',
   });
   auth.limited = false;
-  await act('otp', { code: sent });
+  await assert.rejects(act('otp', { code: sent, password: 'short' }), /at least 10 characters/);
+  // The code is spent by now, and works on until a password is accepted.
+  await assert.rejects(act('otp', { code: sent, password: 'password12' }), {
+    status: 400,
+    message: 'That password is easy to guess or known from a leak. Choose another one.',
+  });
+  await act('otp', { code: sent, password });
   const { state, label, mail } = laptop.account.status();
   assert.deepEqual([state, label, mail], ['on', 'ann@example.com', undefined]);
 
@@ -491,12 +498,41 @@ test('a code from an email signs in, after a wrong one and not too often', async
   assert.equal(other.account.status().mail, undefined);
 });
 
+test('an email and a password sign in, and a new password ends the other sessions', async () => {
+  const here = await world();
+  const { request, auth } = here;
+  const email = 'ann@example.com';
+  const enter = (at: ReturnType<typeof device>, password: string) =>
+    at.account.act('password', { email, password });
+  const reset = async (at: ReturnType<typeof device>, password: string) => {
+    await at.account.act('email', { email });
+    await at.account.act('otp', { code: auth.codeFor(email), password });
+  };
+  const wrong = { status: 400, message: 'The email or the password is wrong.' };
+  const laptop = device(here, request);
+  await assert.rejects(enter(laptop, 'river-lamp-42'), wrong);
+  await reset(laptop, 'river-lamp-42');
+  const other = device(here, request);
+  await assert.rejects(enter(other, 'river-lamp-43'), wrong);
+  await assert.rejects(enter(other, ''), /Enter your password/);
+  assert.equal(other.account.status().state, 'off');
+  await enter(other, 'river-lamp-42');
+  assert.equal(other.account.status().label, email);
+  assert.equal(auth.sessionsOf('ann'), 2);
+  // The same password again is no reason to refuse.
+  await reset(device(here, request), 'river-lamp-42');
+  await reset(device(here, request), 'another-lamp-7');
+  assert.equal(auth.sessionsOf('ann'), 1);
+  await assert.rejects(enter(device(here, request), 'river-lamp-42'), wrong);
+});
+
 test('while the email sign-in is off its steps are refused and nothing is asked', async () => {
   const here = await world();
   const laptop = device(here, here.request, true, undefined, false);
   for (const [step, body] of [
     ['email', { email: 'ann@example.com' }],
     ['otp', { code: '123456' }],
+    ['password', { email: 'ann@example.com', password: 'river-lamp-42' }],
   ] as const)
     await assert.rejects(laptop.account.act(step, body), { status: 404 });
   assert.deepEqual(here.auth.seen, []);

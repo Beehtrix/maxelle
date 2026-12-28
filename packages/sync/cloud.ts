@@ -11,7 +11,7 @@ export const cloud = {
 } as const;
 
 /**
- * The sign-in with a code from an email waits for a working mail server. While this is false the apps
- * offer only Google and GitHub and refuse the email steps. The desktop host reads this line too.
+ * The sign-in with an email and a password. While this is false the apps do not offer it and refuse
+ * its steps. The desktop host reads this line too.
  */
-export const emailSignIn: boolean = false;
+export const emailSignIn: boolean = true;

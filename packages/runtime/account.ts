@@ -10,16 +10,16 @@ import {
 } from '../core/index.js';
 import {
   authorizeUrl,
-  codeOf,
+  createCodeSignIn,
   emailOf,
   exchangeCode,
   providers,
   renew,
   resendMs,
   sendCode,
+  signInWithPassword,
   signOut,
   SignInError,
-  verifyCode,
   type Send,
   type Tokens,
 } from '../sync/auth.js';
@@ -209,6 +209,7 @@ export function createAccount({
   };
 
   const send: Send = (url, init, ms) => request(url, { ...init, signal: AbortSignal.timeout(ms) });
+  const withCode = createCodeSignIn(send);
 
   function keepTokens(tokens: Tokens, before?: Session): Session {
     const session: Session = {
@@ -571,8 +572,19 @@ export function createAccount({
       const sent = mail;
       if (!sent) throw new ApiError(400, 'Ask for a new code.');
       try {
-        const tokens = await verifyCode(send, sent.email, codeOf(body.code));
+        const tokens = await withCode(sent.email, body.code, body.password);
         if (mail !== sent) throw new ApiError(409, 'Signing in was cancelled.');
+        await welcome(tokens);
+        return status();
+      } catch (reason) {
+        return asApiError(reason);
+      }
+    },
+    async password(body) {
+      needEmail();
+      try {
+        const tokens = await signInWithPassword(send, emailOf(body.email), body.password);
+        attempt = undefined;
         await welcome(tokens);
         return status();
       } catch (reason) {

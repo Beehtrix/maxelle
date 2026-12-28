@@ -265,7 +265,7 @@ The phone keeps documents the way the computer does, and makes and edits them of
 
 ## Accounts and the server database
 
-Signing in is optional. Supabase Auth runs it: Google and GitHub in the system browser with PKCE, returning to the runtime's loopback address or to `maxelle://`, and a 6 digit code by email that stays hidden until `emailSignIn` in `packages/sync/cloud.ts` is true. Both apps speak its REST API with `fetch` (`packages/sync/auth.ts`). Tokens stay in the runtime's vault or the phone's key store. A refresh token works once, and sending the one before again returns the live session, so a lost answer costs nothing.
+Signing in is optional. Supabase Auth runs it: Google and GitHub in the system browser with PKCE, returning to the runtime's loopback address or to `maxelle://`, and an email with a password. A 6 digit code by email sets the password, for a new account and for a forgotten one alike. `emailSignIn` in `packages/sync/cloud.ts` turns the email part off. Both apps speak its REST API with `fetch` (`packages/sync/auth.ts`). Tokens stay in the runtime's vault or the phone's key store. A refresh token works once, and sending the one before again returns the live session, so a lost answer costs nothing.
 
 The API accepts an ES256 access token of a signed-in person, from the project's own address or `auth.maxelle.ai`. Tables use our own account id. `identities` maps a provider and its subject to it, so the sign-in can be replaced again. Two sign-ins are never joined by an email address. The plan is a column only the Stripe webhook and `scripts/set-plan.ts` write.
 

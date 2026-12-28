@@ -31,12 +31,7 @@ async function supabase(token: string, keys: JWTVerifyGetKey): Promise<JWTPayloa
     requiredClaims: ['sub', 'exp'],
   }).catch(() => undefined);
   const claims = verified?.payload;
-  const methods = Array.isArray(claims?.amr) ? claims.amr : [];
-  return claims?.role === 'authenticated' &&
-    claims.is_anonymous === false &&
-    !methods.some((entry) => (entry as { method?: unknown } | null)?.method === 'password')
-    ? claims
-    : undefined;
+  return claims?.role === 'authenticated' && claims.is_anonymous === false ? claims : undefined;
 }
 
 export async function userOf(authorization: string | null, keys: Keys): Promise<Identity> {

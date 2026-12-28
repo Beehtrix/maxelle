@@ -52,6 +52,7 @@ interface Session {
 /** Supabase Auth as far as the apps use it, with single use refresh tokens and rate limits. */
 export function fakeAuth() {
   const codes = new Map<string, string>();
+  const passwords = new Map<string, string>();
   const grants = new Map<string, { user: string; challenge: string }>();
   const sessions = new Set<Session>();
   const access = new Map<string, Session>();
@@ -115,6 +116,17 @@ export function fakeAuth() {
         sessions.add(session);
         return issue(session);
       };
+      if (path === '/user' && init?.method === 'PUT') {
+        const session = access.get((headers.get('authorization') ?? '').slice(7));
+        if (!session || !sessions.has(session)) return refuse(403, 'session_not_found');
+        const password = String(body.password);
+        if (password.startsWith('password')) return refuse(422, 'weak_password');
+        if (passwords.get(session.user) === password) return refuse(422, 'same_password');
+        passwords.set(session.user, password);
+        for (const other of sessions)
+          if (other.user === session.user && other !== session) sessions.delete(other);
+        return Response.json({ id: 'uuid-' + session.user });
+      }
       if (auth.limited && (path === '/otp' || path === '/verify'))
         return refuse(
           429,
@@ -127,6 +139,12 @@ export function fakeAuth() {
         return body.provider === 'apple' && nonce === digest
           ? open(user!)
           : refuse(400, 'bad_id_token');
+      }
+      if (url.searchParams.get('grant_type') === 'password') {
+        const user = String(body.email).split('@')[0]!;
+        return passwords.has(user) && passwords.get(user) === body.password
+          ? open(user)
+          : refuse(400, 'invalid_credentials');
       }
       if (path === '/otp') {
         if (body.create_user !== true) return refuse(422, 'otp_disabled');

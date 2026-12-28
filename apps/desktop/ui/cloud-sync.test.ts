@@ -18,6 +18,7 @@ function setup(patch: Partial<CloudHost> = {}) {
       enter: () => Promise.resolve(on),
       email: () => Promise.resolve(on),
       otp: () => Promise.resolve(on),
+      password: () => Promise.resolve(on),
       sync: () => Promise.resolve({ ticket: 'ticket-' + ++box.syncs }),
       keep: (ticket) => Promise.resolve(void box.kept.push(ticket)),
       current: () => box.workspace,
@@ -102,7 +103,7 @@ test('the sign-in with a code shows its failure and drops the address when it is
   });
   sync.view = { ...sync.view, ...off };
   await sync.email('a@b.pl');
-  await sync.otp('000000');
+  await sync.otp('000000', 'river-lamp-42');
   assert.equal(sync.view.error, 'That code is wrong or has expired.');
   assert.equal(sync.view.mail?.email, 'a@b.pl');
   await sync.act('cancel');

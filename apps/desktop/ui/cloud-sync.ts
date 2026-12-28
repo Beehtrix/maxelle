@@ -8,9 +8,10 @@ export interface CloudHost {
   /** Missing on the phone, which sells nothing. */
   pay?(step: BillingStep, plan?: PaidPlan): Promise<CloudAccount>;
   enter(code: string): Promise<CloudAccount>;
-  /** Emails a code to sign in with. */
+  /** Emails a code to set a password with, for a new account or a forgotten password. */
   email(address: string): Promise<CloudAccount>;
-  otp(code: string): Promise<CloudAccount>;
+  otp(code: string, password: string): Promise<CloudAccount>;
+  password(address: string, password: string): Promise<CloudAccount>;
   sync(workspace: Workspace): Promise<{
     ticket: string;
     workspace?: Workspace;
@@ -175,13 +176,17 @@ export class CloudSync {
     });
   }
 
-  /** The steps of the sign-in with a code say what went wrong under their field. */
+  /** The steps of the sign-in with an email say what went wrong under their field. */
   email(address: string): Promise<void> {
     return this.signingIn(() => this.host.email(address));
   }
 
-  otp(code: string): Promise<void> {
-    return this.signingIn(() => this.host.otp(code));
+  otp(code: string, password: string): Promise<void> {
+    return this.signingIn(() => this.host.otp(code, password));
+  }
+
+  password(address: string, password: string): Promise<void> {
+    return this.signingIn(() => this.host.password(address, password));
   }
 
   private async signingIn(step: () => Promise<CloudAccount>): Promise<void> {

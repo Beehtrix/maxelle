@@ -8,15 +8,19 @@ export type Provider = 'google' | 'github';
 export const providers: readonly Provider[] = ['google', 'github'];
 export const codeLength = 6;
 export const resendMs = 60_000;
+export const passwordLeast = 10;
 
 /** A request with a time limit of the caller's choosing. */
 export type Send = (url: string, init: RequestInit, ms: number) => Promise<Response>;
 
 export class SignInError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** What the service calls the reason, when it gave one. */
+  readonly reason: string;
+  constructor(status: number, message: string, reason = '') {
     super(message);
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -50,6 +54,16 @@ export function codeOf(value: unknown): string {
   return code;
 }
 
+export function newPasswordOf(value: unknown): string {
+  const password = typeof value === 'string' ? value : '';
+  if (password.length < passwordLeast)
+    throw new SignInError(400, `Choose a password of at least ${passwordLeast} characters.`);
+  // The service compares no more bytes than this.
+  if (new TextEncoder().encode(password).length > 72)
+    throw new SignInError(400, 'That password is too long. Choose a shorter one.');
+  return password;
+}
+
 function waitFor(response: Response, answer: Record<string, unknown>): string {
   const said = /after (\d+) second/.exec(String(answer.msg ?? answer.message ?? ''))?.[1];
   const seconds = Number(response.headers.get('retry-after') ?? said);
@@ -64,14 +78,19 @@ async function post(
   body: unknown,
   refused: string,
   failed = offline,
+  access?: string,
 ): Promise<Record<string, unknown>> {
   let response: Response;
   try {
     response = await send(
       cloud.auth + path,
       {
-        method: 'POST',
-        headers: { apikey: cloud.publishableKey, 'Content-Type': 'application/json' },
+        method: access ? 'PUT' : 'POST',
+        headers: {
+          apikey: cloud.publishableKey,
+          'Content-Type': 'application/json',
+          ...(access ? { Authorization: 'Bearer ' + access } : {}),
+        },
         body: JSON.stringify(body),
         redirect: 'error',
       },
@@ -83,7 +102,8 @@ async function post(
   const answer = record(await response.json().catch(() => undefined));
   if (response.ok) return answer;
   if (response.status === 429) throw new SignInError(429, waitFor(response, answer));
-  if (over.has(response.status) || response.status === 422) throw new SignInError(401, refused);
+  if (over.has(response.status) || response.status === 422)
+    throw new SignInError(401, refused, String(answer.error_code ?? ''));
   throw new SignInError(503, failed);
 }
 
@@ -110,7 +130,7 @@ export async function sendCode(send: Send, email: string): Promise<void> {
   );
 }
 
-export const verifyCode = async (send: Send, email: string, code: string): Promise<Tokens> =>
+const verifyCode = async (send: Send, email: string, code: string): Promise<Tokens> =>
   tokensOf(
     await post(
       send,
@@ -119,6 +139,63 @@ export const verifyCode = async (send: Send, email: string, code: string): Promi
       'That code is wrong or has expired.',
     ),
   );
+
+/** One answer for a wrong address and a wrong password, so nobody can ask who has an account. */
+export async function signInWithPassword(
+  send: Send,
+  email: string,
+  password: unknown,
+): Promise<Tokens> {
+  if (typeof password !== 'string' || !password) throw new SignInError(400, 'Enter your password.');
+  return tokensOf(
+    await post(
+      send,
+      '/token?grant_type=password',
+      { email, password },
+      'The email or the password is wrong.',
+    ),
+  );
+}
+
+async function setPassword(send: Send, access: string, password: string): Promise<void> {
+  try {
+    await post(
+      send,
+      '/user',
+      { password },
+      'The password could not be saved. Ask for a new code.',
+      'The password could not be saved. Try again.',
+      access,
+    );
+  } catch (error) {
+    const reason = error instanceof SignInError ? error.reason : '';
+    if (reason === 'same_password') return;
+    if (reason === 'weak_password')
+      throw new SignInError(
+        400,
+        'That password is easy to guess or known from a leak. Choose another one.',
+      );
+    throw error;
+  }
+}
+
+/**
+ * Signs in with the code from an email and sets the password, for a new account and for a forgotten
+ * password alike. A code works once, so its session is kept until a password is accepted.
+ */
+export function createCodeSignIn(send: Send) {
+  let proven: { email: string; code: string; tokens: Tokens } | undefined;
+  return async (email: string, typed: unknown, chosen: unknown): Promise<Tokens> => {
+    const code = codeOf(typed);
+    const password = newPasswordOf(chosen);
+    if (proven?.email !== email || proven.code !== code)
+      proven = { email, code, tokens: await verifyCode(send, email, code) };
+    const { tokens } = proven;
+    await setPassword(send, tokens.access, password);
+    proven = undefined;
+    return tokens;
+  };
+}
 
 export const exchangeCode = async (send: Send, code: string, verifier: string): Promise<Tokens> =>
   tokensOf(

@@ -54,6 +54,7 @@ POST /v1/accounts/claude-sdk/cancel
 POST /v1/accounts/claude-sdk/logout
 POST /v1/account/email
 POST /v1/account/otp
+POST /v1/account/password
 POST /v1/account/sign-in
 POST /v1/account/cancel
 POST /v1/account/reveal

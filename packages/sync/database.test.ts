@@ -28,7 +28,6 @@ test('the publishable key and a signed-in person reach nothing in the database',
         `delete from maxelle.${name}`,
       ])
         await assert.rejects(db.query(statement), refused, `${role}: ${statement}`);
-    await assert.rejects(db.query("select maxelle.no_password('{}')"), refused);
     await db.exec('reset role');
   }
   // Even with rights given by mistake, row level security without policies shows and takes nothing.
@@ -72,26 +71,6 @@ test('the bucket of documents stays closed to the publishable key', async () => 
     'create policy mistake on storage.objects for all to anon, authenticated using (true)',
   );
   await closed();
-  await db.close();
-});
-
-test('no token is issued for a password', async () => {
-  const db = new PGlite();
-  await db.exec(schema);
-  const hook = async (event: object) => {
-    await db.exec('set role supabase_auth_admin');
-    const { rows } = await db.query<{ answer: { claims?: object; error?: object } }>(
-      'select maxelle.no_password($1::jsonb) as answer',
-      [JSON.stringify(event)],
-    );
-    await db.exec('reset role');
-    return rows[0]!.answer;
-  };
-  const claims = { sub: 'u', amr: [{ method: 'otp' }] };
-  assert.deepEqual(await hook({ authentication_method: 'otp', claims }), { claims });
-  assert.ok((await hook({ authentication_method: 'password', claims })).error);
-  const later = { amr: [{ method: 'password' }] };
-  assert.ok((await hook({ authentication_method: 'token_refresh', claims: later })).error);
   await db.close();
 });
 

@@ -296,17 +296,23 @@ fn email_sign_in(source: &str) -> bool {
         .any(|line| line == "export const emailSignIn: boolean = true;")
 }
 
-/// The sign-in steps carry one value each, which is all the runtime gets from the renderer.
+/// The sign-in steps carry these texts and nothing else.
 fn validate_sign_in_request(path: &str, body: Option<&Value>) -> Result<(), String> {
-    let field = match path {
-        "/v1/account/sign-in" => "provider",
-        "/v1/account/email" => "email",
-        "/v1/account/otp" => "code",
+    let names: &[&str] = match path {
+        "/v1/account/sign-in" => &["provider"],
+        "/v1/account/email" => &["email"],
+        "/v1/account/otp" => &["code", "password"],
+        "/v1/account/password" => &["email", "password"],
         _ => return Ok(()),
     };
     let fields = body.and_then(Value::as_object);
     match fields {
-        Some(fields) if fields.len() == 1 && fields.get(field).is_some_and(Value::is_string) => {
+        Some(fields)
+            if fields.len() == names.len()
+                && names
+                    .iter()
+                    .all(|name| fields.get(*name).is_some_and(Value::is_string)) =>
+        {
             Ok(())
         }
         _ => Err("The sign-in request contains unsupported fields.".into()),
@@ -409,7 +415,7 @@ fn route(method: &str, path: &str) -> Option<Method> {
             "POST",
             ["", "v1", "accounts", "codex-sdk" | "claude-sdk", "login" | "cancel" | "logout"],
         ) => Some(Method::POST),
-        ("POST", ["", "v1", "account", "email" | "otp"]) if email_sign_in(CLOUD) => {
+        ("POST", ["", "v1", "account", "email" | "otp" | "password"]) if email_sign_in(CLOUD) => {
             Some(Method::POST)
         }
         (
@@ -1026,7 +1032,12 @@ mod tests {
         for line in listed {
             let (method, path) = line.split_once(' ').expect(line);
             // Sign-in by email is only taken once maxelle.ai offers it.
-            if !email_sign_in(CLOUD) && matches!(path, "/v1/account/email" | "/v1/account/otp") {
+            if !email_sign_in(CLOUD)
+                && matches!(
+                    path,
+                    "/v1/account/email" | "/v1/account/otp" | "/v1/account/password"
+                )
+            {
                 continue;
             }
             // On macOS a folder comes only from the system dialog.
@@ -1235,7 +1246,7 @@ mod tests {
         assert!(email_sign_in(on) && !email_sign_in(off));
         // A renamed switch would leave the host closed without anyone noticing.
         assert!(CLOUD.lines().any(|line| line == on || line == off));
-        for step in ["email", "otp"] {
+        for step in ["email", "otp", "password"] {
             let path = format!("/v1/account/{step}");
             assert_eq!(route("POST", &path).is_some(), email_sign_in(CLOUD));
         }
@@ -1248,19 +1259,23 @@ mod tests {
     }
 
     #[test]
-    fn a_sign_in_step_carries_one_value() {
-        for (path, field) in [
-            ("/v1/account/sign-in", "provider"),
-            ("/v1/account/email", "email"),
-            ("/v1/account/otp", "code"),
+    fn a_sign_in_step_carries_only_its_own_values() {
+        for (path, names) in [
+            ("/v1/account/sign-in", &["provider"][..]),
+            ("/v1/account/email", &["email"]),
+            ("/v1/account/otp", &["code", "password"]),
+            ("/v1/account/password", &["email", "password"]),
         ] {
-            let good = serde_json::json!({ field: "x" });
+            let mut good = serde_json::json!({});
+            for name in names {
+                good[*name] = "x".into();
+            }
             assert!(validate_sign_in_request(path, Some(&good)).is_ok());
-            for bad in [
-                serde_json::json!({ field: "x", "token": "y" }),
-                serde_json::json!({ field: 1 }),
-                serde_json::json!({}),
-            ] {
+            let mut more = good.clone();
+            more["token"] = "y".into();
+            let mut number = good.clone();
+            number[names[0]] = 1.into();
+            for bad in [more, number, serde_json::json!({})] {
                 assert!(validate_sign_in_request(path, Some(&bad)).is_err());
             }
             assert!(validate_sign_in_request(path, None).is_err());

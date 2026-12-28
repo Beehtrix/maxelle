@@ -345,8 +345,10 @@ export const cloudStep = async (step: CloudStep): Promise<CloudAccount> =>
   );
 export const cloudEmail = async (email: string): Promise<CloudAccount> =>
   cloudAccount(await integrationRequest('POST', '/v1/account/email', { email }));
-export const cloudOtp = async (code: string): Promise<CloudAccount> =>
-  cloudAccount(await integrationRequest('POST', '/v1/account/otp', { code }));
+export const cloudOtp = async (code: string, password: string): Promise<CloudAccount> =>
+  cloudAccount(await integrationRequest('POST', '/v1/account/otp', { code, password }));
+export const cloudPassword = async (email: string, password: string): Promise<CloudAccount> =>
+  cloudAccount(await integrationRequest('POST', '/v1/account/password', { email, password }));
 /** Opens a page of Stripe in the system browser. */
 export interface BotReport {
   id: string;

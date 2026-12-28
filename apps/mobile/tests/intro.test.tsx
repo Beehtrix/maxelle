@@ -141,14 +141,16 @@ describe('a new phone', () => {
   });
 
   test('shows no trace of email while that sign-in is off', async () => {
-    await open(withSync().services);
+    await open(
+      createServices({ ...fakePlatform().platform, syncAvailable: true, emailSignIn: false }),
+    );
     await press('Get started');
     expect(screen.queryByLabelText('Email')).toBeNull();
     expect(screen.queryByText(/email/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeTruthy();
   });
 
-  test('takes a code from an email that sends itself at six digits', async () => {
+  test('signs in with a password, and sets one with a code from an email', async () => {
     const phone = fakePlatform();
     const services = createServices({ ...phone.platform, syncAvailable: true, emailSignIn: true });
     let view = { state: 'off', label: '', error: '', syncing: false, last: '' };
@@ -166,14 +168,22 @@ describe('a new phone', () => {
       change({ mail: { email, resendAt: 0 } });
     });
     const otp = jest.spyOn(services.cloud, 'otp').mockImplementation(async () => {});
+    const password = jest.spyOn(services.cloud, 'password').mockImplementation(async () => {});
     await open(services);
     await press('Get started');
     await fireEvent.changeText(screen.getByLabelText('Email'), 'sam@example.com');
-    await press('Continue with email');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'river-lamp-42');
+    await press('Sign in');
+    expect(password).toHaveBeenCalledWith('sam@example.com', 'river-lamp-42');
+    await press('New here, or forgot the password?');
     await fireEvent.changeText(screen.getByLabelText('Code'), '12 34');
+    const chosen = screen.getByLabelText(/New password/);
+    await fireEvent.changeText(chosen, 'river-lamp-42');
+    await press('Continue');
     expect(otp).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByLabelText('Code'), '123 456');
-    expect(otp).toHaveBeenCalledWith('123456');
+    await press('Continue');
+    expect(otp).toHaveBeenCalledWith('123456', 'river-lamp-42');
   });
 
   test('asks only for what the account did not bring', async () => {

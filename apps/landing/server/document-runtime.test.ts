@@ -83,7 +83,10 @@ test('two computers exchange documents through real requests and files', async (
     });
     if (!secrets.size) {
       await account.act('email', { email: 'ann@example.com' });
-      await account.act('otp', { code: auth.codeFor('ann@example.com') });
+      await account.act('otp', {
+        code: auth.codeFor('ann@example.com'),
+        password: 'river-lamp-42',
+      });
     }
     const step = async (name: string, body: object) =>
       (await account.act(name, { holds: [], ...body } as never)) as {
