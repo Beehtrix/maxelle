@@ -42,26 +42,31 @@ export const keptVisits =
   'The user did not share their visited places. The app shows them a plain list on their computer instead. Say so in one short sentence, and do not guess anything about where they were.';
 
 export class Visits {
-  #request: (method: 'GET' | 'POST', path: string, body?: object) => Promise<unknown>;
+  /** Named so that the check of routes reads every call made through it. */
+  private readonly request: (
+    method: 'GET' | 'POST',
+    path: string,
+    body?: object,
+  ) => Promise<unknown>;
   #asks = new Map<string, VisitAsk>();
   state: VisitsState = { phones: [], visits: [] };
   constructor(request: (method: 'GET' | 'POST', path: string, body?: object) => Promise<unknown>) {
-    this.#request = request;
+    this.request = request;
   }
 
   /** Reads what this computer holds. Nothing is fetched. */
   async load(): Promise<VisitsState> {
-    return (this.state = (await this.#request('GET', '/v1/visits')) as VisitsState);
+    return (this.state = (await this.request('GET', '/v1/visits')) as VisitsState);
   }
   /** The service is asked for newer ones. */
   async look(): Promise<void> {
-    this.state = (await this.#request('POST', '/v1/visits/look', {})) as VisitsState;
+    this.state = (await this.request('POST', '/v1/visits/look', {})) as VisitsState;
   }
   async stop(id: string): Promise<void> {
-    this.state = (await this.#request('POST', '/v1/visits/stop', { id })) as VisitsState;
+    this.state = (await this.request('POST', '/v1/visits/stop', { id })) as VisitsState;
   }
   async allow(id: string): Promise<void> {
-    this.state = (await this.#request('POST', '/v1/visits/allow', { id })) as VisitsState;
+    this.state = (await this.request('POST', '/v1/visits/allow', { id })) as VisitsState;
   }
 
   ask(messageId: string, ask: Omit<VisitAsk, 'shown' | 'listed'>): void {

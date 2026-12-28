@@ -307,7 +307,7 @@ const ui: UIState = {
   source: null,
 };
 const store = new WorkspaceStore();
-const visits = new Visits((method, path, body) => integrationRequest(method, path, body));
+const visits = new Visits(integrationRequest);
 const onMac = navigator.platform.startsWith('Mac');
 const calendars = new CalendarSync({
   current: () => store.current,

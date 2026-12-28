@@ -86,8 +86,10 @@ export function createVisits({
     if (!durable || !way || !computer || !phones().length) return;
     if (!force && now().getTime() - asked < apartMs) return;
     asked = now().getTime();
+    const before = change;
     for (const phone of phones()) {
-      const before = change;
+      // Something was removed meanwhile, so what comes now may be what was just taken away.
+      if (change !== before) return;
       try {
         const keys = await visitKeys(phone.secret, computer);
         if (stopped().includes(phone.id)) {
@@ -100,7 +102,7 @@ export function createVisits({
         };
         const opened =
           typeof answer.sealed === 'string' ? await keys.open(answer.sealed) : undefined;
-        if (change !== before) continue;
+        if (change !== before) return;
         const last = log(phone.id);
         if (answer.gone === true) {
           if (last) write(phone.id, { at: last.at });
