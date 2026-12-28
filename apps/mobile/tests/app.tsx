@@ -23,6 +23,7 @@ import FilePage from '../src/app/file/[id]';
 import Mind from '../src/app/mind';
 import Places from '../src/app/places';
 import Settings from '../src/app/settings';
+import Visits from '../src/app/visits';
 import Waiting from '../src/app/waiting';
 import Welcome from '../src/app/welcome';
 
@@ -62,6 +63,7 @@ export async function open(services: Services, path = '/') {
       mind: Mind,
       places: Places,
       settings: Settings,
+      visits: Visits,
       waiting: Waiting,
       welcome: Welcome,
     },

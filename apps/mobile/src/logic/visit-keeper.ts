@@ -77,7 +77,6 @@ export interface VisitsView {
   visits: ListedVisit[];
   left: { name?: string; at?: Spot }[];
   computers: { id: string; name: string; sending: boolean }[];
-  signedIn: boolean;
   offer: Offer | null;
 }
 export type RunRoutines = (request: RoutineRequest) => Promise<RoutineReply>;
@@ -106,7 +105,6 @@ interface Deps {
     ): Promise<void>;
   };
   computers(): Promise<ApprovalKey[]>;
-  signedIn(): Promise<boolean>;
   post(body: { step: 'put' | 'drop'; box: string; sealed?: string }): Promise<unknown>;
   random(size: number): Uint8Array;
   visible(): boolean;
@@ -128,7 +126,6 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
     visits: [],
     left: [],
     computers: [],
-    signedIn: false,
     offer: null,
   };
   const listeners = new Set<() => void>();
@@ -206,7 +203,6 @@ export function createVisits({ now = () => new Date(), ...deps }: Deps) {
             sending: !!agreed.b[computer.id]?.on,
           }))
         : [],
-      signedIn: on && (await deps.signedIn()),
       offer: data?.routine.offer ?? null,
     };
     for (const listener of listeners) listener();

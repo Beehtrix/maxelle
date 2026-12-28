@@ -13,6 +13,7 @@ import { secrets } from './secrets';
 import type { Platform } from './services';
 import { speech } from './speech';
 import { encrypted, storage } from './storage';
+import { visits } from './visits';
 
 export const platform: Platform = {
   storage,
@@ -20,6 +21,7 @@ export const platform: Platform = {
   secrets,
   notifier,
   places,
+  visits,
   access,
   glance,
   files,

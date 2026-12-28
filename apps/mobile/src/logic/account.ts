@@ -598,6 +598,9 @@ export function createAccount(options: AccountOptions) {
       const answer = (await call('POST', '/api/meeting', request)) as { meetings?: unknown };
       return Array.isArray(answer.meetings) ? (answer.meetings as BotMeeting[]) : [];
     },
+    /** The one row of visited places for a computer, which the service cannot open. */
+    visits: (body: { step: 'put' | 'drop'; box: string; sealed?: string }) =>
+      call('POST', '/api/visits', body),
     /** Starts, asks about, lets into or turns off the cloud computer of this account. */
     computer: (step: 'start' | 'status' | 'token' | 'stop', using?: boolean) =>
       call('POST', '/api/computer', {

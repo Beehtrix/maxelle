@@ -202,8 +202,9 @@ export function nameSpot(data: VisitData, spot: Spot, place: string): VisitData 
     ...data,
     visits: data.visits.map((visit) => {
       if (!sameSpot(visit.at, spot)) return visit;
-      const { at: _, ...rest } = visit;
-      return { ...rest, place };
+      const named: Visit = { ...visit, place };
+      delete named.at;
+      return named;
     }),
   };
 }

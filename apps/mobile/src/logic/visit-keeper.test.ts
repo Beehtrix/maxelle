@@ -75,7 +75,6 @@ function phone() {
       setPoint: async (id, point) => void (points[id] = point),
     },
     computers: async () => state.computers,
-    signedIn: async () => true,
     post: async (body) => {
       if (state.offline) throw new Error('offline');
       posts.push(body);

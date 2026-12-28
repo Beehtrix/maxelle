@@ -3,6 +3,8 @@ import type { SpeechEvent } from '../src/logic/dictation';
 import type { Access } from '../src/logic/permissions';
 import type { PlaceAlarm, PlacesPlatform } from '../src/logic/places';
 import { finishIntro } from '../src/logic/onboarding';
+import type { VisitAccess, VisitsPlatform } from '../src/logic/visit-keeper';
+import type { RawVisit } from '../src/logic/visits';
 import { createServices, type Platform } from '../src/services/services';
 import type { Alarm } from '../src/logic/reminders';
 
@@ -13,6 +15,7 @@ export function fakePlatform({
   secrets: held = {},
   reply = 'Done.',
   calendar,
+  visits: notices = true,
 }: {
   workspace?: Workspace;
   /** The account has the models of a plan. */
@@ -22,6 +25,8 @@ export function fakePlatform({
   secrets?: Record<string, string>;
   reply?: string;
   calendar?: Platform['calendar'];
+  /** False on a phone that cannot notice visits. */
+  visits?: boolean;
 } = {}) {
   const stored = new Map<string, string>();
   if (workspace) stored.set('workspace', JSON.stringify(workspace));
@@ -99,8 +104,38 @@ export function fakePlatform({
     }),
     open: jest.fn(async (_url: string) => {}),
   };
+  /** What iOS holds for visits. */
+  const noted = {
+    access: 'notDetermined' as VisitAccess,
+    precise: true,
+    /** What the person answers to the question of iOS. */
+    answer: 'always' as VisitAccess,
+    recording: false,
+    inbox: [] as RawVisit[],
+    vault: null as string | null,
+  };
+  const visits = {
+    vault: {
+      read: async () => noted.vault,
+      write: async (value: string) => void (noted.vault = value),
+      erase: async () => void (noted.vault = null),
+    },
+    recorder: {
+      start: jest.fn(async () => ((noted.recording = true), 'private-key')),
+      resume: async () => {},
+      stop: jest.fn(async () => {
+        noted.recording = false;
+        noted.inbox = [];
+      }),
+      status: async () => ({ access: noted.access, precise: noted.precise }),
+      requestAlways: jest.fn(async () => void (noted.access = noted.answer)),
+      read: async () => ({ visits: [...noted.inbox], count: noted.inbox.length }),
+      consume: async (count: number) => void noted.inbox.splice(0, count),
+    },
+  } satisfies VisitsPlatform;
   const platform: Platform = {
     places,
+    ...(notices ? { visits } : {}),
     access: {
       notifications: async () => system.notifications,
       microphone: async () => system.microphone,
@@ -206,6 +241,8 @@ export function fakePlatform({
     mic,
     system,
     places,
+    noted,
+    visits,
   };
 }
 

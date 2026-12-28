@@ -187,9 +187,12 @@ export function SwitchRow({
   value,
   onChange,
   disabled = false,
+  name,
   children,
 }: {
   title: string;
+  /** What a screen reader says, when the title alone does not tell switches apart. */
+  name?: string;
   hint: string;
   value: boolean;
   onChange: (value: boolean) => void;
@@ -205,7 +208,7 @@ export function SwitchRow({
         {children}
       </View>
       <Switch
-        accessibilityLabel={title}
+        accessibilityLabel={name ?? title}
         accessibilityHint={hint}
         value={value}
         disabled={disabled}

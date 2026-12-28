@@ -13,6 +13,7 @@ import { planQuota } from '../logic/provider';
 import { SyncPanel } from '../ui/sync-panel';
 import { T } from '../ui/text';
 import { UsageTiles } from '../ui/usage-tiles';
+import { VisitsSettings } from '../ui/visits-settings';
 import { useNow } from '../ui/use-now';
 import { useRun } from '../ui/use-run';
 
@@ -168,6 +169,7 @@ export default function Settings() {
       <Card>
         <PermissionList />
       </Card>
+      <VisitsSettings />
       <Button label="Your places" kind="secondary" onPress={() => router.push('/places')} />
       <T kind="small">
         {services.encrypted()

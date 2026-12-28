@@ -52,6 +52,7 @@ import { alarms, type Alarm } from '../logic/reminders';
 import { permissionList, type Access } from '../logic/permissions';
 import { createNearby } from '../logic/nearby';
 import { createPlaces, type PlacesPlatform } from '../logic/places';
+import { createVisits, type VisitsPlatform } from '../logic/visit-keeper';
 import { Replier } from '../logic/replier';
 import { PhoneStore, type Storage } from '../logic/store';
 
@@ -120,6 +121,8 @@ export interface Platform {
   secrets: AccountOptions['secrets'];
   notifier: Notifier;
   places: PlacesPlatform;
+  /** Missing where visits cannot be noticed: only an iPhone can. */
+  visits?: VisitsPlatform | undefined;
   /** What the system allows now. Reading it asks nothing. */
   access: { notifications(): Promise<Access>; microphone(): Promise<Access> };
   glance: Glance;
@@ -192,6 +195,7 @@ export function createServices(platform: Platform) {
       // Woken while the phone was locked, the app could not open its data.
       if (store.view.status === 'error') void start();
       addCopies();
+      void visits.tick();
       for (const go of back.splice(0)) go();
       void glance.refresh(true);
     }
@@ -319,7 +323,10 @@ export function createServices(platform: Platform) {
     status: () => account.status(),
     step: async (step) => {
       // While the sign-in still works.
-      if (step === 'leave' || step === 'erase' || step === 'delete') await glance.leaving();
+      if (step === 'leave' || step === 'erase' || step === 'delete') {
+        await glance.leaving();
+        await visits.leaving();
+      }
       return step === 'keys-on' || step === 'keys-off' ? account.status() : account.step(step);
     },
     enter: (code) => account.enter(code),
@@ -346,6 +353,7 @@ export function createServices(platform: Platform) {
         void keepApprovals([]);
         void glance.signedOut();
         computers.forget();
+        void visits.signedOut();
         void platform.storage.write({ [seenKey]: null });
       } else if (view.state === 'on') glance.signedIn();
       cloudState = view.state;
@@ -554,6 +562,17 @@ export function createServices(platform: Platform) {
   }
 
   const places = createPlaces(platform.places, store, () => state.hideTitles);
+  const visits = createVisits({
+    platform: platform.visits,
+    storage: platform.storage,
+    secrets: platform.secrets,
+    store,
+    places,
+    computers: approvals,
+    post: (body) => account.visits(body),
+    random: platform.random,
+    visible: platform.visible,
+  });
   const permissions = permissionList({
     system: platform.places.system,
     notifications: platform.notifier.available
@@ -676,6 +695,7 @@ export function createServices(platform: Platform) {
       // A round that was cut off when the app was put away ends with an error.
       if (sync.view.error) await sync.run(false);
       await glance.refresh(true, sync.view.state === 'on' && !sync.view.error);
+      await visits.tick();
       return true;
     } finally {
       woken--;
@@ -741,6 +761,7 @@ export function createServices(platform: Platform) {
     void remind();
     addCopies();
     void glance.refresh(true);
+    void visits.tick();
     void fetcher.load();
     void sync.start();
     void documents.purge().catch(() => {});
@@ -786,6 +807,7 @@ export function createServices(platform: Platform) {
     computers: seats,
     phone,
     places,
+    visits,
     nearby,
     permissions,
     /** What the computer showed after the person added this phone there. */
@@ -858,9 +880,12 @@ export function createServices(platform: Platform) {
       if (!key) throw new Error('This is not the code your computer shows for approving.');
       const others = (await approvals()).filter(({ computer }) => computer.id !== key.computer.id);
       await keepApprovals([...others, key]);
+      void visits.tick();
     },
     async removeApproval(computer: string): Promise<void> {
+      await visits.stopSending(computer);
       await keepApprovals((await approvals()).filter((key) => key.computer.id !== computer));
+      void visits.tick();
     },
     /** Only says what was decided. A computer checks it and carries it out. */
     async decide(roomId: string, messageId: string, answer: string): Promise<void> {

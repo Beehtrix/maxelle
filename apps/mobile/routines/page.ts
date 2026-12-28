@@ -5,7 +5,6 @@ declare const window: {
   ReactNativeWebView: { postMessage(text: string): void };
   addEventListener(name: 'message', listener: (event: { data: string }) => void): void;
 };
-declare const document: typeof window;
 
 const send = (message: object) => window.ReactNativeWebView.postMessage(JSON.stringify(message));
 const answer = ({ data }: { data: string }) => {

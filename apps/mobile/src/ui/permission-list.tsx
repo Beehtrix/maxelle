@@ -6,7 +6,9 @@ import { Button, Line } from './controls';
 import { Icon } from './icon';
 import { T } from './text';
 import { colors } from './theme';
+import { noRecord } from './place-ask';
 import { useAccess } from './use-access';
+import { useVisits } from './use-visits';
 
 export const refusedText = 'Off. You can turn it on in your phone’s settings.';
 export const privacyPage = 'https://maxelle.ai/privacy';
@@ -23,6 +25,7 @@ export function PermissionList() {
   const [access, refresh] = useAccess<Record<string, Access>>(read);
   const [refused, setRefused] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
+  const recording = useVisits().on;
   const { width, fontScale } = useWindowDimensions();
   // Beside the button the words of a row would break apart, so the button goes under them.
   const stacked = width / fontScale < 340;
@@ -52,7 +55,7 @@ export function PermissionList() {
               <Icon name={icon} />
               <View style={{ flex: 1 }}>
                 <T kind="item">{title}</T>
-                <T kind="small">{use}</T>
+                <T kind="small">{recording ? use.replace(noRecord, '') : use}</T>
               </View>
               {stacked ? <View style={{ width: '100%', height: 0 }} /> : null}
               {state === 'ask' ? (
