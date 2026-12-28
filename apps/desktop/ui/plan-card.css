@@ -433,3 +433,34 @@
 .own-note {
   padding: 0 14px 12px;
 }
+.visit-card:not([data-state]) {
+  padding: 0 14px 6px;
+}
+.visit-day {
+  margin: 12px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.plan-card ul.visit-list,
+.visit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-card .visit-list li,
+.visit-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+.visit-list li + li {
+  border-top: 1px solid rgb(255 255 255 / 8%);
+}
+.visit-place {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.visit-row {
+  flex-wrap: wrap;
+}

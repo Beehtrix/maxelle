@@ -57,6 +57,7 @@ export * from './chat-reading.js';
 export * from './message-links.js';
 export { indexOf, searchMessages } from './message-search.js';
 export * from './recall.js';
+export * from './visit-ask.js';
 export * from './control.js';
 export * from './checklist.js';
 export * from './team.js';

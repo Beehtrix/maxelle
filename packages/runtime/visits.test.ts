@@ -267,7 +267,12 @@ test('Maxelle in the cloud has no visits, even where the pieces are given', asyn
       finish: async () => false,
       tendHooks: async () => {},
       hookAddress: () => undefined,
-      shared: { worker: true, works: () => true, keys: async () => undefined, ask: async () => ({}) },
+      shared: {
+        worker: true,
+        works: () => true,
+        keys: async () => undefined,
+        ask: async () => ({}),
+      },
     }),
   });
   try {

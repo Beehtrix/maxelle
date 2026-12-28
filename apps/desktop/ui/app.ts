@@ -19,6 +19,9 @@ import { Pushes } from './pushes.js';
 import { LockScreen } from './lock-screen.js';
 import { Presence } from './presence.js';
 import { approvalDialog, approvalForm, approvalSection } from './views/approvals.js';
+import { keptVisits, sharedVisits, Visits, type VisitAsk } from './visits.js';
+import { visitCard, visitList, visitRows } from './views/visits.js';
+import { companyOf } from './views/rooms.js';
 import { decodeCatalog } from './integration-responses.js';
 import { Social } from './social.js';
 import * as core from '@maxelle/core';
@@ -279,6 +282,12 @@ const ui: UIState = {
     return titles?.length ? { messageId: turn!.id, titles } : undefined;
   },
   native,
+  visits: {
+    card(messageId) {
+      const ask = cloud.view.state === 'on' ? visits.asked(messageId) : undefined;
+      return ask ? visitCard(messageId, ask, ask.provider) : '';
+    },
+  },
   page: 'home',
   roomId: '',
   selected: 'maxelle',
@@ -298,6 +307,7 @@ const ui: UIState = {
   source: null,
 };
 const store = new WorkspaceStore();
+const visits = new Visits((method, path, body) => integrationRequest(method, path, body));
 const onMac = navigator.platform.startsWith('Mac');
 const calendars = new CalendarSync({
   current: () => store.current,
@@ -2222,7 +2232,9 @@ function render(background = false) {
             )
         : '',
       accountSection(native ? cloud.view : undefined, new Date()) +
-        (native ? approvalSection(approvals.phones(), cloud.view.state) : ''),
+        (native
+          ? approvalSection(approvals.phones(), cloud.view.state, visitRows(visits.state))
+          : ''),
       native
         ? {
             plan: cloud.view.plan,
@@ -2493,8 +2505,16 @@ function go(page: Page, from?: DOMRect) {
       .then(() => calendars.run())
       .catch((error) => console.warn('Calendars:', messageText(error)));
   if (page === 'automations') loadFlowServices();
+  if (page === 'settings' && native) readVisits(() => visits.look());
   if (page === 'integrations' || page === 'automations')
     return loadIntegrations(integrationContext()).catch(fail);
+}
+/** The row in the settings. A failed look keeps what was read before. */
+function readVisits(read: () => Promise<unknown> = () => visits.load()): void {
+  void read().then(
+    () => ui.page === 'settings' && render(true),
+    (error) => console.warn('Visits:', messageText(error)),
+  );
 }
 function openRoom(id: string, messageId = '') {
   const room = store.current.rooms.find((r) => r.id === id);
@@ -2726,6 +2746,8 @@ async function requestReply(
   const stop = (beside.length && ui.stoppable.get(roomId)) || new AbortController();
   if (!unattended) ui.stoppable.set(roomId, stop);
   refresh();
+  /** The reply that asked for visits, when they stay on this computer. */
+  let localAsk = '';
   let editing: AgentSession | undefined;
   try {
     const { provider, model, effort } = core.modelFor(store.current, agentId);
@@ -2788,6 +2810,21 @@ async function requestReply(
       return;
     }
     const connected = meeting || folder ? [] : await connectedTools().catch(() => []);
+    // Only a person writing here can be asked, and only about visits this computer holds.
+    const visited =
+      native &&
+      from === 'here' &&
+      !prompt &&
+      !meeting &&
+      !arrived &&
+      !carried &&
+      !folder &&
+      !cloud.view.worker &&
+      cloud.view.state === 'on' &&
+      (await visits.load().then(
+        (state) => state.visits.length > 0,
+        () => false,
+      ));
     const allowed = room.messages.find((message) => message.id === recallId)?.recall;
     const excerpts = allowed ? core.recallExcerpts(store.current, allowed) : '';
     const acts = allowed ? [] : connected.filter(({ verbs }) => verbs.length);
@@ -2901,6 +2938,7 @@ async function requestReply(
         acts,
         cloud: hasCloudComputer(),
         away: !!cloud.view.worker,
+        visits: visited,
         knowledge: shared?.context(),
         ...(paper && editing
           ? {
@@ -2989,8 +3027,9 @@ async function requestReply(
     if (changed) written.files.push(changed);
     const learned = core.extractMemory(written.text, known);
     const recall = core.extractRecall(learned.text);
+    const visiting = core.extractVisitAsk(recall.text);
     const offered = core.extractControl(
-      recall.text,
+      visiting.text,
       allowed || meeting ? [] : [...controlTargets(), ...off],
     );
     const needed = core.extractPermit(offered.text, missing);
@@ -3033,6 +3072,7 @@ async function requestReply(
           (linked.connect ? `Let’s connect ${linked.connect.service}.` : '') ||
           (toAdd ? `Let’s add ${toAdd.name}.` : '') ||
           (noted.meeting ? 'I can take notes of it.' : '') ||
+          (visiting.period && visited ? 'I have to look at your visits for this.' : '') ||
           (around.nearby ? 'Here is what is around you.' : '') ||
           (wanted.why ? 'I need your folder for this.' : '') ||
           (listed.changes.length ? 'I updated the list.' : '') ||
@@ -3153,6 +3193,12 @@ async function requestReply(
           })
         : added;
     });
+    if (visiting.period && visited) {
+      const asked = { roomId, agentId, period: visiting.period, provider: companyOf(provider) };
+      visits.ask(id, asked);
+      // A model on this computer gets them for the request the person just made.
+      if (core.modelStaysHere(store.current, agentId)) localAsk = id;
+    }
     // The agent wrote the whole document again, so the window shows the new one.
     const open = documentPane?.id ?? '';
     if (
@@ -3191,10 +3237,79 @@ async function requestReply(
     // Between two messages of a team nothing else starts here.
     if (teams.going(roomId)) return;
     if (from === 'here' && !ui.errors.has(roomId)) ringIfAway(roomId);
+    if (localAsk && !stoppedRooms.has(roomId))
+      await visitAction('visits-share', localAsk).catch(fail);
     // After a Stop the waiting messages stay, unless one of them was asked for now.
     const goOn = !stoppedRooms.has(roomId) || sendingNow.delete(roomId);
     if (goOn && !ui.errors.has(roomId)) setTimeout(() => sendQueued(roomId).catch(fail));
   }
+}
+/**
+ * The reply after the question about visits. Nothing in it is acted on or learned, and no tool,
+ * search or notification sees what went with the request.
+ */
+async function answerVisits({ roomId, agentId }: VisitAsk, excerpts: string) {
+  const room = store.current.rooms.find((entry) => entry.id === roomId);
+  const agent = agentById(agentId);
+  if (!room || !agent || ui.busy.has(roomId)) return;
+  const stop = new AbortController();
+  ui.busy.set(roomId, agentId);
+  ui.writing.set(roomId, [{ key: roomId, agentId }]);
+  ui.stoppable.set(roomId, stop);
+  ui.errors.delete(roomId);
+  stoppedRooms.delete(roomId);
+  render();
+  try {
+    const { provider, model, effort } = core.modelFor(store.current, agentId);
+    const draft = core.newId();
+    const reply = await untilStopped(
+      stop.signal,
+      draft,
+      plainReply(
+        {
+          provider,
+          model,
+          ...(effort ? { effort } : {}),
+          messages: conversationContext(store.current, room, agent, { excerpts }),
+        },
+        draft,
+      ),
+    );
+    const text = visibleDraft(reply).trim();
+    if (text) await commit((s) => core.addMessage(s, roomId, { role: 'assistant', agentId, text }));
+  } catch (error) {
+    ui.errors.set(roomId, messageText(error));
+  } finally {
+    ui.writing.delete(roomId);
+    ui.stoppable.delete(roomId);
+    ui.busy.delete(roomId);
+    render();
+    if (!stoppedRooms.has(roomId) && !ui.errors.has(roomId))
+      setTimeout(() => sendQueued(roomId).catch(fail));
+  }
+}
+async function visitAction(action: string, id: string) {
+  if (action === 'visits-log') {
+    await visits.load();
+    return modal('Visits from your phone', visitList(visits.state.visits));
+  }
+  if (action === 'visits-stop' || action === 'visits-allow') {
+    if (action === 'visits-stop') {
+      await visits.stop(id);
+      visits.forget();
+    } else await visits.allow(id);
+    return render(true);
+  }
+  const asked = visits.asked(id);
+  if (!asked || ui.busy.has(asked.roomId)) return;
+  if (action === 'visits-list') {
+    if (visits.list(id)) await answerVisits(asked, keptVisits);
+    return;
+  }
+  const { provider } = core.modelFor(store.current, asked.agentId);
+  const given = await visits.share(id, companyOf(provider));
+  render();
+  if (given) await answerVisits(asked, sharedVisits(given));
 }
 /** Ends the reply being written here. */
 function stopReply(roomId: string) {
@@ -4534,6 +4649,7 @@ async function handleAction(
   if (action.startsWith('connect-')) return connects.action(action, id);
   if (action.startsWith('own-')) return ownAction(action, id);
   if (action.startsWith('recall-')) return recallAction(action, id);
+  if (action.startsWith('visits-')) return visitAction(action, id);
   if (action.startsWith('hash-')) return chatAction(action, id);
   if (action.startsWith('control-')) return controlAction(action, id);
   if (action.startsWith('permit-')) return permitAction(action, id);
@@ -4546,6 +4662,8 @@ async function handleAction(
   if (action === 'approve-add') return modal('Add a phone', approvalForm());
   if (action === 'approve-remove') {
     await approvals.remove(id);
+    visits.forget();
+    readVisits();
     return render();
   }
   if (action.startsWith('social-')) return social.action(action, id);
@@ -5089,6 +5207,7 @@ async function handleForm(form: HTMLFormElement) {
   }
   if (form.id === 'approve-add-form') {
     const text = await approvals.add(String(new FormData(form).get('name') ?? ''));
+    readVisits();
     render();
     return modal('Scan this on your phone', approvalDialog(text));
   }

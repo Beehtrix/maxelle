@@ -24,6 +24,7 @@ import {
   planInstruction,
   postInstruction,
   recallInstruction,
+  visitInstruction,
   arrivedHere,
   permitGiven,
   permitInstruction,
@@ -177,6 +178,7 @@ export function conversationContext(
     off = [],
     permits = [],
     providers,
+    visits = false,
   }: {
     now?: Date;
     excerpts?: string;
@@ -214,6 +216,8 @@ export function conversationContext(
     permits?: readonly AskedPermit[];
     /** The person may add models here, and this is what there is. */
     providers?: ProviderFacts | undefined;
+    /** Visited places are here, and a person is there to be asked for them. */
+    visits?: boolean;
   } = {},
 ): ContextMessage[] {
   const participants = room.agentIds
@@ -230,6 +234,9 @@ export function conversationContext(
     ...(task ? [`Now is ${now.toString()}.`] : [planInstruction(now)]),
     // A reply that already has permission must not ask for more.
     ...(excerpts || task || meeting || team?.next ? [] : [recallInstruction]),
+    ...(visits && !excerpts && !task && !unattended && !spoken && !meeting && !away && !folder
+      ? [visitInstruction]
+      : []),
     ...(excerpts || task || unattended || meeting || folder
       ? []
       : [automationInstructionFor(services), connectInstruction]),

@@ -56,6 +56,8 @@ export interface UIState {
   /** Chats kept on this computer that a reply here is waiting to be allowed to send. */
   toShare?(roomId: string): { messageId: string; titles: string[] } | undefined;
   control?: { of(roomId: string): LiveControl | undefined };
+  /** The question before a model gets visited places. */
+  visits?: { card(messageId: string): string };
   folders?: FolderChats;
   /** Finished task lists the person opened. */
   openLists?: Set<string>;

@@ -422,10 +422,11 @@ const companies: Record<string, string> = {
   gemini: 'Google',
   maxelle: 'Maxelle',
 };
+export const companyOf = (provider: string): string => companies[provider] ?? labelOf(provider);
 export function thread(
   s: Workspace,
   room: Room,
-  { connects, look, since, social, folders, permits, offers }: UIState,
+  { connects, look, since, social, folders, permits, offers, visits }: UIState,
 ) {
   const from = firstShown(room, since);
   const last = room.messages.length - 1;
@@ -495,6 +496,7 @@ export function thread(
         folderAskCard(m, agent?.name ?? 'This agent', !!folders?.of(room.id)?.folder) +
         actCard(m, m.act?.question, { post: social?.post(m.id), look }) +
         recallCard(s, m) +
+        (visits?.card(m.id) ?? '') +
         postCard(s, m, titles) +
         (permitCard(s, m, permits) || controlCard(s, m)) +
         memoryCard(s, m) +
@@ -632,10 +634,7 @@ export function roomView(s: Workspace, room: Room, ui: UIState) {
     (error && !busy ? replyError(error) : '') +
     (toShare ? shareCard(toShare.titles, toShare.messageId) : '') +
     (consent && folder?.folder
-      ? folderConsentCard(
-          folder.folder.name,
-          companies[consent.provider] ?? labelOf(consent.provider),
-        )
+      ? folderConsentCard(folder.folder.name, companyOf(consent.provider))
       : '') +
     '</div><div class="to-latest"><button type="button" class="jx-button" data-action="to-latest" data-id="" aria-label="Go to the latest message" hidden>' +
     icon('arrow') +

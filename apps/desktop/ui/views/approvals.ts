@@ -58,6 +58,8 @@ function phoneSteps(state: CloudView['state']): string {
 export function approvalSection(
   phones: readonly ApprovedPhone[],
   state: CloudView['state'],
+  /** Rows that also belong to the paired phones. */
+  after = '',
 ): string {
   if (state !== 'on' || !phones.length) return phoneSteps(state);
   const rows = phones
@@ -72,7 +74,7 @@ export function approvalSection(
           .join(''),
     )
     .join('');
-  return `<div class="set-panel approve-phones"><div class="set-row"><span class="set-copy"><span class="set-title">Approve from your phone</span><span class="set-hint">These phones can send, add, post and allow what waits here. Keep Maxelle open, so it carries out their answers.</span></span>${btn('approve-add', 'Add a phone', {})}</div>${rows}</div>`;
+  return `<div class="set-panel approve-phones"><div class="set-row"><span class="set-copy"><span class="set-title">Approve from your phone</span><span class="set-hint">These phones can send, add, post and allow what waits here. Keep Maxelle open, so it carries out their answers.</span></span>${btn('approve-add', 'Add a phone', {})}</div>${rows}${after}</div>`;
 }
 
 export const approvalForm = (): string =>
