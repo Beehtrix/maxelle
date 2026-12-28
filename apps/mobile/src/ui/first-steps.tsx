@@ -16,7 +16,7 @@ import { colors, target } from './theme';
 const places = {
   message: { pathname: '/chat/[id]', params: { id: 'new' } },
   plan: '/add',
-  sync: '/settings',
+  sync: '/welcome?start=account',
 } as const;
 
 const Arc = Animated.createAnimatedComponent(Circle);

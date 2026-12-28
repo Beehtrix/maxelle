@@ -141,6 +141,7 @@ describe('accessibility', () => {
     '/mind',
     '/add',
     '/welcome',
+    '/welcome?start=account',
   ])('%s: everything to press has a name and is tall enough', async (path) => {
     await open(fakePlatform({ workspace: sample() }).services, path);
     const all = controls();
@@ -203,7 +204,8 @@ describe('signed in on a second device', () => {
     const { services } = signedIn();
     const enter = jest.spyOn(services.cloud, 'enter').mockResolvedValue();
     await open(services, '/settings');
-    await press('Scan the code');
+    await press('Connect your computer');
+    await press('Scan to connect');
     const camera = screen.getByTestId('camera');
     const see = (data: string) => fireEvent(camera, 'barcodeScanned', { data });
     await see('https://example.com');
@@ -218,8 +220,8 @@ describe('signed in on a second device', () => {
 
   test('says how to go on without the camera', async () => {
     mockAllowed.mockResolvedValueOnce({ granted: false });
-    await open(signedIn().services, '/settings');
-    await press('Scan the code');
+    await open(signedIn().services, '/welcome?start=account');
+    await press('Scan to connect');
     expect(screen.queryByTestId('camera')).toBeNull();
     expect(screen.getByText(/may not use the camera/)).toBeTruthy();
     expect(screen.getByLabelText('Sync code')).toBeTruthy();

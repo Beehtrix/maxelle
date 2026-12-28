@@ -1,79 +1,18 @@
-import { useCameraPermissions } from 'expo-camera';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import type { IconName } from '../../../../packages/design-system/icons';
 import { cloudWork } from '../../../../packages/sync/plan.js';
 import { useCloud, useServices } from '../services/context';
-import { Button, Field, Line, Notice, Round, Row, SwitchRow } from './controls';
+import { Button, Line, Notice, Round, Row, SwitchRow } from './controls';
 import { Icon } from './icon';
 import { KnowMore } from './know-more';
-import { Scanner } from './scanner';
 import { fromPress, type Origin } from './origin';
 import { Sheet, useSheet } from './sheet';
-import { SignIn } from './sign-in';
 import { T } from './text';
 import { colors, fonts } from './theme';
 import { useNow } from './use-now';
 import { useRun } from './use-run';
-
-/** Scan the sync code, or type it. */
-export function EnterCode({
-  run,
-  fail,
-}: {
-  run: (action: () => Promise<unknown>) => Promise<void>;
-  fail: (message: string) => void;
-}) {
-  const services = useServices();
-  const [code, setCode] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const [, allowCamera] = useCameraPermissions();
-  return (
-    <>
-      <Button
-        label="Scan the code"
-        onPress={() =>
-          void run(async () => {
-            if (!(await allowCamera()).granted)
-              throw new Error(
-                'Maxelle may not use the camera. Allow it in the settings of your phone, or type the code.',
-              );
-            setScanning(true);
-          })
-        }
-      />
-      {scanning ? (
-        <Scanner
-          onClose={() => setScanning(false)}
-          onError={() => {
-            setScanning(false);
-            fail('The camera did not start. Type the code instead.');
-          }}
-          onCode={(scanned) => {
-            setScanning(false);
-            void run(() => services.cloud.enter(scanned));
-          }}
-        />
-      ) : null}
-      <Field
-        label="Sync code"
-        value={code}
-        onChangeText={setCode}
-        autoCapitalize="characters"
-        autoCorrect={false}
-        autoComplete="off"
-        maxLength={60}
-        style={{ fontFamily: fonts.body }}
-      />
-      <Button
-        label="Continue"
-        kind="secondary"
-        disabled={!code.trim()}
-        onPress={() => void run(() => services.cloud.enter(code).then(() => setCode('')))}
-      />
-    </>
-  );
-}
 
 /** Everything about the account, in the state the sync is in. */
 export function SyncPanel() {
@@ -87,7 +26,15 @@ export function SyncPanel() {
   const code = useSheet(() => setShown(''));
   const erase = useSheet(() => setErasing(false));
   const remove = useSheet(() => setDeleting(false));
-  const { error, setError, run } = useRun();
+  const { error, run } = useRun();
+  const router = useRouter();
+  const toSignIn = () => router.push('/welcome?start=account');
+  /** Whoever is signed out by this lands where signing in again starts. */
+  const leave = (step: 'leave' | 'erase' | 'delete') =>
+    void run(async () => {
+      await services.cloud.act(step);
+      if (services.cloud.snapshot().state === 'off') router.replace('/welcome?start=account');
+    });
 
   if (!services.syncAvailable)
     return (
@@ -105,10 +52,10 @@ export function SyncPanel() {
     return (
       <>
         <Row
-          title="Use Maxelle on more than one device"
-          hint="Optional. Conversations, tasks, calendar, agents, automations, profile and what Maxelle knows are encrypted before they leave a device."
+          title="Use Maxelle on all your devices"
+          hint="Optional. Everything is encrypted before it leaves this phone."
         />
-        <SignIn run={run} onProvider={(provider) => void run(() => services.cloud.act(provider))} />
+        <Button label="Sign in" onPress={toSignIn} />
         {problem}
       </>
     );
@@ -190,11 +137,7 @@ export function SyncPanel() {
         </>
       ) : (
         <>
-          <T kind="note">
-            On your computer, open Settings, Account and sync, and choose Show code. It is never
-            sent to us.
-          </T>
-          <EnterCode run={run} fail={setError} />
+          <Button label="Connect your computer" onPress={toSignIn} />
         </>
       )}
       <Line />
@@ -202,7 +145,7 @@ export function SyncPanel() {
         icon="open"
         title="Sign out"
         hint="Your data stays on this phone."
-        onPress={() => void run(() => services.cloud.act('leave'))}
+        onPress={() => leave('leave')}
       />
       <Line />
       <Action
@@ -257,7 +200,7 @@ export function SyncPanel() {
             style={styles.last}
             onPress={() => {
               setErasing(false);
-              void run(() => services.cloud.act('erase'));
+              leave('erase');
             }}
           />
           <Button label="Keep it" kind="secondary" onPress={erase.close} />
@@ -277,7 +220,7 @@ export function SyncPanel() {
             style={styles.last}
             onPress={() => {
               setDeleting(false);
-              void run(() => services.cloud.act('delete'));
+              leave('delete');
             }}
           />
           <Button label="Keep it" kind="secondary" onPress={remove.close} />

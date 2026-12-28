@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assistantOf, createWorkspace, setProfile } from '@maxelle/core';
+import { approvalText, assistantOf, createWorkspace, setProfile } from '@maxelle/core';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { router } from 'expo-router';
 import { Dimensions, Keyboard, StyleSheet } from 'react-native';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { readDots } from '../../desktop/ui/home-art';
+import { pairText } from '../../../packages/sync/pair';
 import { premium } from '../../../packages/sync/plan';
 import { createServices, type Services } from '../src/services/services';
 import { dots } from '../src/ui/maxelle-dots';
@@ -134,7 +135,7 @@ describe('a new phone', () => {
     const { platform } = fakePlatform();
     await open(createServices({ ...platform, syncAvailable: true, apple }));
     await press('Get started');
-    expect(screen.getByText(/Sign in here the way you do there/)).toBeTruthy();
+    expect(screen.getByText(/sign in the way you do there/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('apple-sign-in'));
     expect(apple).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/Signing in was cancelled/)).toBeTruthy();
@@ -171,11 +172,14 @@ describe('a new phone', () => {
     const password = jest.spyOn(services.cloud, 'password').mockImplementation(async () => {});
     await open(services);
     await press('Get started');
+    await press('Continue with email');
     await fireEvent.changeText(screen.getByLabelText('Email'), 'sam@example.com');
     await fireEvent.changeText(screen.getByLabelText('Password'), 'river-lamp-42');
-    await press('Sign in');
+    await press('Sign in with password');
     expect(password).toHaveBeenCalledWith('sam@example.com', 'river-lamp-42');
-    await press('New here, or forgot the password?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Create account' }));
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    await press('Send me a code');
     await fireEvent.changeText(screen.getByLabelText('Code'), '12 34');
     const chosen = screen.getByLabelText(/New password/);
     await fireEvent.changeText(chosen, 'river-lamp-42');
@@ -217,6 +221,62 @@ describe('someone who already uses the app', () => {
     expect(title('Meet Maxelle')).toBeTruthy();
     await press('Close');
     expect(screen.queryByText('Meet Maxelle')).toBeNull();
+  });
+});
+
+describe('signing out', () => {
+  const computer = { id: 'mac', name: 'Studio Mac' };
+
+  test('leads to signing in, then to both codes of the computer, then Home', async () => {
+    const phone = withSync();
+    await phone.platform.storage.write({ workspace: JSON.stringify(sample()) });
+    const { services } = phone;
+    let view = { state: 'on', label: 'sam', error: '', syncing: false, last: '2026-12-28T10:00Z' };
+    const listeners = new Set<() => void>();
+    const change = (next: object) => {
+      view = { ...view, ...next };
+      for (const listener of listeners) listener();
+    };
+    jest.spyOn(services.cloud, 'snapshot').mockImplementation(() => view as never);
+    jest.spyOn(services.cloud, 'subscribe').mockImplementation((listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    });
+    jest
+      .spyOn(services.cloud, 'act')
+      .mockImplementation(async (step) =>
+        change(step === 'leave' ? { state: 'off', last: '' } : { state: 'code' }),
+      );
+    const enter = jest
+      .spyOn(services.cloud, 'enter')
+      .mockImplementation(async () => change({ state: 'on', last: '2026-12-28T10:05Z' }));
+    await open(services, '/settings');
+    await press('Sign out');
+    expect(title('Sign in to Maxelle')).toBeTruthy();
+
+    await press('Continue with Google');
+    expect(title('Connect your computer')).toBeTruthy();
+    await press('Scan to connect');
+    await fireEvent(screen.getByTestId('camera'), 'barcodeScanned', { data: pairText('CODE') });
+    await settle();
+    expect(enter).toHaveBeenCalledWith('CODE');
+
+    expect(title('Approve from here')).toBeTruthy();
+    await press('Scan to approve');
+    const data = approvalText({ computer, secret: 'a'.repeat(64) });
+    await fireEvent(screen.getByTestId('camera'), 'barcodeScanned', { data });
+    await settle();
+    expect(screen.getByText(/on Studio Mac/)).toBeTruthy();
+    await press('Continue');
+    expect(screen.getByRole('tab', { name: 'Home' })).toBeTruthy();
+  });
+
+  test('can be closed, and the phone works on without an account', async () => {
+    const { services, platform } = withSync();
+    await platform.storage.write({ workspace: JSON.stringify(sample()) });
+    await open(services, '/welcome?start=account');
+    await press('Use only this phone');
+    expect(screen.getByRole('tab', { name: 'Home' })).toBeTruthy();
   });
 });
 

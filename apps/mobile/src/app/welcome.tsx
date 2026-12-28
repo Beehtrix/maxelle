@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
@@ -10,21 +10,22 @@ import {
   needsIntro,
   type IntroStep,
 } from '../logic/onboarding';
-import { useCloud, useServices, useWorkspace } from '../services/context';
+import { useCloud, usePhone, useServices, useWorkspace } from '../services/context';
 import { Button, Round } from '../ui/controls';
 import { DotArt } from '../ui/dot-art';
 import { useReducedMotion } from '../ui/frame';
 import {
   AboutStep,
   AccountStep,
+  ComputerStep,
   HowStep,
   NameStep,
   PermissionsStep,
-  Step,
   Welcome,
   WhereStep,
 } from '../ui/intro-steps';
 import { Screen } from '../ui/screen';
+import { Step } from '../ui/step';
 import { T } from '../ui/text';
 import { colors } from '../ui/theme';
 
@@ -36,16 +37,29 @@ export default function Intro() {
   const router = useRouter();
   const reduced = useReducedMotion();
   const [replay] = useState(() => !needsIntro(store.view.workspace));
+  // Someone who only signs in again is not asked the rest.
+  const only = useLocalSearchParams<{ start?: string }>().start === 'account';
+  const [joined, setJoined] = useState(false);
   const [asked, setAsked] = useState<readonly IntroStep[]>(introSteps);
-  const [at, setAt] = useState<{ place: Place; back: boolean }>({ place: 'welcome', back: false });
+  const [at, setAt] = useState<{ place: Place; back: boolean }>({
+    place: only ? 'account' : 'welcome',
+    back: false,
+  });
   const [name, setName] = useState<string>();
   const [about, setAbout] = useState<string>();
   const { place } = at;
   const { billing, plan } = useCloud();
-  // Without a plan there is one place to work, so nothing to choose.
-  const steps = asked.filter((step) => step !== 'where' || billing?.models || plan !== 'basic');
+  const { approvers } = usePhone();
+  const steps = asked.filter((step) =>
+    step === 'computer'
+      ? joined
+      : // Without a plan there is one place to work, so nothing to choose.
+        step !== 'where' || billing?.models || plan !== 'basic',
+  );
   const number = steps.indexOf(place as IntroStep) + 1;
-  const order: Place[] = ['welcome', ...steps, 'done'];
+  const order: Place[] = only
+    ? steps.filter((step) => step === 'account' || step === 'computer')
+    : ['welcome', ...steps, 'done'];
 
   const forward = (list: Place[] = order) =>
     setAt({ place: list[list.indexOf(place) + 1] ?? 'done', back: false });
@@ -53,8 +67,13 @@ export default function Intro() {
   const back = () => before && setAt({ place: before, back: true });
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  const leaveAccount = () => {
-    const next = replay ? introSteps : missingSteps(store.view.workspace);
+  const leaveAccount = (signedIn: boolean) => {
+    const computer = signedIn && !approvers.length;
+    setJoined(computer);
+    if (only) return computer ? setAt({ place: 'computer', back: false }) : close();
+    const next = (replay ? introSteps : missingSteps(store.view.workspace)).filter(
+      (step) => step !== 'computer' || computer,
+    );
     setAsked(next);
     forward(['welcome', ...next, 'done']);
   };
@@ -77,13 +96,13 @@ export default function Intro() {
   const entering = at.back ? FadeInLeft : FadeInRight;
   return (
     <Screen key={place}>
-      <Stack.Screen options={{ gestureEnabled: place === 'welcome' }} />
+      <Stack.Screen options={{ gestureEnabled: place === order[0] }} />
       <View style={styles.top}>
         <View style={styles.side}>
           {before ? <Round icon="left" label="Back" plain onPress={back} /> : null}
         </View>
         <View style={styles.progress}>
-          {number ? (
+          {number && !only ? (
             <>
               <T kind="small">{`Step ${number} of ${steps.length}`}</T>
               <View
@@ -99,14 +118,16 @@ export default function Intro() {
           ) : null}
         </View>
         <View style={styles.side}>
-          {replay ? <Round icon="close" label="Close" plain onPress={close} /> : null}
+          {replay || only ? <Round icon="close" label="Close" plain onPress={close} /> : null}
         </View>
       </View>
       <Animated.View style={styles.body} entering={reduced ? undefined : entering.duration(240)}>
         {place === 'welcome' ? (
           <Welcome onDone={() => forward()} />
         ) : place === 'account' ? (
-          <AccountStep onDone={leaveAccount} />
+          <AccountStep onDone={leaveAccount} onSkip={() => leaveAccount(false)} />
+        ) : place === 'computer' ? (
+          <ComputerStep onDone={only ? close : () => forward()} />
         ) : place === 'name' ? (
           <NameStep
             value={name ?? workspace.profile.name}

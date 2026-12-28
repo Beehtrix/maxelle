@@ -1,82 +1,22 @@
-import { setProfile } from '@maxelle/core';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type Text,
-} from 'react-native';
+import { approvalKey, setProfile } from '@maxelle/core';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { Provider } from '../../../../packages/sync/auth';
+import { pairCode } from '../../../../packages/sync/pair';
 import { planNames, type Plan } from '../../../../packages/sync/plan';
 import type { Works } from '../logic/onboarding';
-import { useCloud, useServices } from '../services/context';
+import { useCloud, usePhone, useServices } from '../services/context';
 import { Button, Field, Notice } from './controls';
 import { DotArt } from './dot-art';
 import { PermissionList } from './permission-list';
 import { PixelPortrait } from './pixel-portrait';
 import { PlanBadge, usePlan } from './plan';
+import { ScanButton } from './scanner';
 import { SignIn } from './sign-in';
-import { EnterCode } from './sync-panel';
+import { Step } from './step';
 import { T } from './text';
 import { colors } from './theme';
 import { useRun } from './use-run';
-
-/** A screen reader starts each step at its title. */
-function Title({ children, oneLine }: { children: string; oneLine?: boolean }) {
-  const title = useRef<ComponentRef<typeof Text>>(null);
-  useEffect(() => {
-    if (title.current) AccessibilityInfo.sendAccessibilityEvent?.(title.current, 'focus');
-  }, [children]);
-  return (
-    <T
-      kind="title"
-      ref={title}
-      style={{ textAlign: 'center' }}
-      {...(oneLine
-        ? {
-            numberOfLines: 1,
-            adjustsFontSizeToFit: true,
-            minimumFontScale: 0.5,
-            maxFontSizeMultiplier: 1.25,
-          }
-        : {})}
-    >
-      {children}
-    </T>
-  );
-}
-
-/** One question: its drawing, title and fields centred together, the answers at the bottom. */
-export function Step({
-  art,
-  title,
-  oneLine,
-  lead,
-  children,
-  actions,
-}: {
-  art?: ReactNode;
-  title: string;
-  oneLine?: boolean;
-  lead?: string;
-  children?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <>
-      <View style={{ flexGrow: 1, justifyContent: 'center', gap: 14 }}>
-        {art}
-        <Title {...(oneLine ? { oneLine } : {})}>{title}</Title>
-        {lead ? <T style={{ textAlign: 'center', color: colors.inkSoft }}>{lead}</T> : null}
-        {children}
-      </View>
-      {actions ? <View style={{ gap: 8 }}>{actions}</View> : null}
-    </>
-  );
-}
 
 export function Welcome({ onDone }: { onDone: () => void }) {
   return (
@@ -89,17 +29,27 @@ export function Welcome({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function AccountStep({ onDone }: { onDone: () => void }) {
+/** `joined` tells that the account already lives on another device, so there is a computer to add. */
+export function AccountStep({
+  onDone,
+  onSkip,
+}: {
+  onDone: (joined: boolean) => void;
+  onSkip: () => void;
+}) {
   const services = useServices();
   const cloud = useCloud();
-  const { error, setError, run } = useRun();
+  const { error, run } = useRun();
   const [busy, setBusy] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   // Signing in here goes on by itself. Coming back to a finished sign-in does not.
   const arrived = useRef(cloud.state === 'on' && !!cloud.last);
+  const joined = useRef(cloud.state === 'on');
+  if (cloud.state === 'code') joined.current = true;
   const synced = cloud.state === 'on' && !!cloud.last && !cloud.error;
+  const done = () => onDone(joined.current);
   useEffect(() => {
-    if (synced && !arrived.current) onDone();
+    if (synced && !arrived.current) done();
   }, [synced]);
 
   const signIn = async (provider: Provider | 'apple') => {
@@ -112,7 +62,7 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
     });
     setBusy(false);
   };
-  const skip = <Button label="Use only this phone" kind="ghost" onPress={onDone} />;
+  const skip = <Button label="Use only this phone" kind="ghost" onPress={onSkip} />;
   const failure = error || cloud.error;
 
   if (!services.syncAvailable)
@@ -121,18 +71,29 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
         art={<DotArt drawing="link" />}
         title="Your account"
         lead="Signing in is not available on the phone yet. What you add here stays on this phone."
-        actions={<Button label="Use only this phone" onPress={onDone} />}
+        actions={<Button label="Use only this phone" onPress={onSkip} />}
       />
     );
   if (cloud.state === 'code')
     return (
       <Step
-        art={<DotArt drawing="code" />}
-        title="Enter your sync code"
-        lead="On your computer, open Settings, Account and sync, and choose Show code. It is never sent to us."
-        actions={skip}
+        art={<DotArt drawing="link" />}
+        title="Connect your computer"
+        lead="On your computer, open Settings, Account and sync, and choose Show code. We never see it."
+        actions={
+          <>
+            <ScanButton
+              label="Scan to connect"
+              kind="primary"
+              where="On your computer, open Settings, Account and sync, and choose Show code."
+              typing={{ label: 'Sync code', enter: services.cloud.enter, shown: true }}
+              read={pairCode}
+              run={run}
+            />
+            {skip}
+          </>
+        }
       >
-        <EnterCode run={run} fail={setError} />
         <Notice text={failure} />
       </Step>
     );
@@ -148,13 +109,13 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
         }
         actions={
           synced ? (
-            <Button label="Continue" onPress={onDone} />
+            <Button label="Continue" onPress={done} />
           ) : (
             <>
               {cloud.error ? (
                 <Button label="Try again" onPress={() => void run(services.cloud.now)} />
               ) : null}
-              <Button label="Continue without waiting" kind="ghost" onPress={onDone} />
+              <Button label="Continue without waiting" kind="ghost" onPress={done} />
             </>
           )
         }
@@ -166,28 +127,57 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
       </Step>
     );
   return (
+    <SignIn
+      disabled={busy || cloud.state === 'signing-in'}
+      onProvider={(provider) => void signIn(provider)}
+      run={run}
+      skip={skip}
+      notice={
+        failure ||
+        (cloud.state === 'signing-in'
+          ? 'Finish signing in.'
+          : cancelled
+            ? 'Signing in was cancelled. Try again, or use only this phone.'
+            : '')
+      }
+    />
+  );
+}
+
+/** Lets this phone say yes to what the agents want to do on the computer. */
+export function ComputerStep({ onDone }: { onDone: () => void }) {
+  const { addApproval } = useServices();
+  const added = usePhone().approvers.at(-1);
+  const { error, run } = useRun();
+  if (added)
+    return (
+      <Step
+        art={<DotArt drawing="check" />}
+        title="Your phone is connected"
+        lead={`What your agents want to do on ${added.name} can now wait for your yes here.`}
+        actions={<Button label="Continue" onPress={onDone} />}
+      />
+    );
+  return (
     <Step
-      art={<DotArt drawing="link" />}
-      title="Sign in"
-      lead="Have your conversations, tasks and calendar on all your devices. They are encrypted on this phone before they leave."
-      actions={skip}
+      art={<DotArt drawing="bell" />}
+      title="Approve from here"
+      lead="Agents ask before they act on your computer. To say yes from here, choose Add a phone there, in Settings, Account and sync."
+      actions={
+        <>
+          <ScanButton
+            label="Scan to approve"
+            kind="primary"
+            where="On your computer, open Settings, Account and sync, and choose Add a phone."
+            typing={{ label: 'Code from your computer', enter: addApproval }}
+            read={(data) => (approvalKey(data) ? data : undefined)}
+            run={run}
+          />
+          <Button label="Later" kind="ghost" onPress={onDone} />
+        </>
+      }
     >
-      <SignIn
-        disabled={busy || cloud.state === 'signing-in'}
-        onProvider={(provider) => void signIn(provider)}
-        run={run}
-      />
-      {cloud.state === 'signing-in' ? (
-        <T kind="note" style={{ textAlign: 'center' }}>
-          Finish signing in.
-        </T>
-      ) : null}
-      <Notice
-        text={
-          failure ||
-          (cancelled ? 'Signing in was cancelled. Try again, or use only this phone.' : '')
-        }
-      />
+      <Notice text={error} />
     </Step>
   );
 }

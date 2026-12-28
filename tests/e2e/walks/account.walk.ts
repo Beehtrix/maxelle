@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { faults } from '../harness/app.js';
 import { fakeCloud } from '../harness/cloud.js';
+import { openPhoneWeb } from '../harness/phone-web.js';
 import { waitFor, walk } from '../harness/walk.js';
 import { ready } from '../harness/seed.js';
-import { newDocument, openSettings, signIn } from './steps.js';
+import { newDocument, openSettings, signIn, syncCode, synced } from './steps.js';
 
 walk('sign in with a document already here, sync, stay signed in, sign out', async (open) => {
   const cloud = await fakeCloud();
@@ -67,6 +68,52 @@ walk('make an account with an email, sign out, sign in with the password', async
     await cloud.close();
   }
 });
+
+walk(
+  'sign out on the phone, sign in with an email and connect the computer again',
+  async (open) => {
+    const cloud = await fakeCloud();
+    try {
+      const app = await open({ workspace: ready(), cloud });
+      await signIn(app, 'ann');
+      await synced(app.page);
+      const code = await syncCode(app.page);
+      const phone = await openPhoneWeb(cloud, 'ann', code);
+      try {
+        const { page } = phone;
+        const press = (name: string) => page.getByRole('button', { name }).last().click();
+        const title = async (name: string) => {
+          await page.getByRole('heading', { name }).last().waitFor();
+          assert.deepEqual(await faults(page), []);
+        };
+        await page.goto(new URL('/settings', page.url()).href);
+        await press('Sign out');
+        await title('Sign in to Maxelle');
+        await press('Continue with email');
+        await title('Welcome back');
+        await page.getByRole('tab', { name: 'Create account' }).click();
+        await page.getByLabel('Email').fill('ann@example.com');
+        await press('Send me a code');
+        await title('Check your email');
+        await page.getByLabel('Code', { exact: true }).fill(cloud.auth.codeFor('ann@example.com'));
+        await page.getByLabel(/^New password/).fill('river-lamp-42');
+        await press('Continue');
+        await title('Connect your computer');
+        // A browser without a camera goes straight to typing.
+        await press('Scan to connect');
+        await page.getByLabel('Sync code').fill(code);
+        await press('Use this code');
+        await title('Approve from here');
+        await press('Later');
+        await page.getByRole('tab', { name: 'Home' }).waitFor();
+      } finally {
+        await phone.close();
+      }
+    } finally {
+      await cloud.close();
+    }
+  },
+);
 
 async function sent(cloud: Awaited<ReturnType<typeof fakeCloud>>, person: string): Promise<string> {
   const code = () => cloud.auth.codeFor(person + '@example.com');

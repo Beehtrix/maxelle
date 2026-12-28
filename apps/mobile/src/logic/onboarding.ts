@@ -1,8 +1,9 @@
 import { assistantOf, patchAssistant, type Workspace } from '@maxelle/core';
 
-export type IntroStep = 'account' | 'name' | 'about' | 'how' | 'where' | 'notify';
+export type IntroStep = 'account' | 'computer' | 'name' | 'about' | 'how' | 'where' | 'notify';
 export const introSteps: readonly IntroStep[] = [
   'account',
+  'computer',
   'name',
   'about',
   'how',

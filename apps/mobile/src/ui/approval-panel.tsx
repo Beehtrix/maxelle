@@ -1,10 +1,9 @@
 import { approvalKey, type Device } from '@maxelle/core';
-import { useCameraPermissions } from 'expo-camera';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useCloud, usePhone, useServices } from '../services/context';
 import { Button, Notice, Row } from './controls';
-import { Scanner } from './scanner';
+import { ScanButton } from './scanner';
 import { Sheet, useSheet } from './sheet';
 import { T } from './text';
 import { useRun } from './use-run';
@@ -17,8 +16,6 @@ export function ApprovalPanel() {
   const { error, run } = useRun();
   const [removing, setRemoving] = useState<Device>();
   const sheet = useSheet(() => setRemoving(undefined));
-  const [scan, setScan] = useState<{ blocked: string }>();
-  const [, allowCamera] = useCameraPermissions();
   return (
     <>
       {approvers.map((computer) => (
@@ -37,15 +34,13 @@ export function ApprovalPanel() {
       {state === 'on' ? (
         <>
           {approvers.length ? null : <T kind="note">No computers yet.</T>}
-          <Button
+          <ScanButton
             label="Scan to approve"
             kind="secondary"
-            onPress={() =>
-              void run(async () => {
-                const { granted } = await allowCamera();
-                setScan({ blocked: granted ? '' : 'Maxelle may not use the camera.' });
-              })
-            }
+            where="On your computer, open Settings, Account and sync, and choose Add a phone."
+            typing={{ label: 'Code from your computer', enter: addApproval }}
+            read={(data) => (approvalKey(data) ? data : undefined)}
+            run={run}
           />
         </>
       ) : (
@@ -59,20 +54,6 @@ export function ApprovalPanel() {
         />
       )}
       <Notice text={error} />
-      {scan ? (
-        <Scanner
-          title="Scan to approve"
-          where="On your computer, open Settings, Account and sync, and choose Add a phone."
-          blocked={scan.blocked}
-          typing={{ label: 'Code from your computer', enter: addApproval }}
-          read={(data) => (approvalKey(data) ? data : undefined)}
-          onClose={() => setScan(undefined)}
-          onCode={(scanned) => {
-            setScan(undefined);
-            void run(() => addApproval(scanned));
-          }}
-        />
-      ) : null}
       {removing ? (
         <Sheet ref={sheet.ref} onClose={() => setRemoving(undefined)}>
           <T kind="heading" accessibilityRole="header" numberOfLines={1}>

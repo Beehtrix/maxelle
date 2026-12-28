@@ -21,6 +21,7 @@ type Kind = 'primary' | 'secondary' | 'ghost';
 
 export function Button({
   label,
+  icon,
   onPress,
   kind = 'primary',
   disabled = false,
@@ -29,6 +30,8 @@ export function Button({
   name,
 }: {
   label: string;
+  /** Stands before the label. */
+  icon?: ReactNode;
   /** What a screen reader says, when the label alone does not tell buttons apart. */
   name?: string;
   onPress: (event: GestureResponderEvent) => void;
@@ -48,10 +51,12 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         styles[kind],
+        icon ? { flexDirection: 'row', gap: 10 } : undefined,
         (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 },
         style,
       ]}
     >
+      {icon}
       <T kind="label" style={{ color: kind === 'primary' ? colors.inverse : colors.ink }}>
         {label}
       </T>
