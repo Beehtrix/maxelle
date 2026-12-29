@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { JsonObject } from '../integrations/contracts.js';
 import { ApiError } from '../integrations/server.js';
 import {
   geminiLive,
+  ownCallMinutes,
+  ownConnectionMinutes,
   renewSeconds,
   voiceSays,
   type VoiceEvent,
@@ -24,6 +27,8 @@ export interface LiveCallParts {
   /** The service of our account, which holds the minutes and gives the tokens. */
   service(body: object): Promise<unknown>;
   session?: (emit: (event: VoiceEvent) => void) => VoiceSession;
+  /** The same for a call on the person's own key. */
+  ownSession?: (emit: (event: VoiceEvent) => void) => VoiceSession;
   now?: () => number;
   /** A call the window stopped asking about is ended after this long. */
   idleMs?: number;
@@ -35,10 +40,32 @@ const word = (value: unknown, most: number): string => {
   return value;
 };
 
-/** The cloud voice of a call, held here so that the window never sees a token. */
+/** What a call runs on: who gives it time, what it connects with and how it fails. */
+interface Source {
+  service(body: object): Promise<unknown>;
+  session: (emit: (event: VoiceEvent) => void) => VoiceSession;
+  offline: string;
+}
+
+/** Stands in for the service of our account: the time of a call on an own key is counted here. */
+function ownTime(key: string, now: () => number): Source['service'] {
+  const over = now() + ownCallMinutes * 60_000;
+  const id = randomUUID();
+  return async (body) => {
+    const at = now();
+    const ends = Math.min(over, at + ownConnectionMinutes * 60_000);
+    const left = (over - ends) / 60_000;
+    return (body as { do: string }).do === 'end'
+      ? {}
+      : ({ id, token: key, ms: Math.max(0, ends - at), left } satisfies Granted);
+  };
+}
+
+/** The cloud voice of a call, held here so that the window never sees a token or a key. */
 export function createLiveCalls({
   service,
   session = geminiLive,
+  ownSession = (emit) => geminiLive(emit, { own: true }),
   now = Date.now,
   idleMs = 15_000,
 }: LiveCallParts) {
@@ -58,6 +85,7 @@ export function createLiveCalls({
   let call:
     | {
         id: string;
+        source: Source;
         voice: VoiceSession;
         events: VoiceEvent[];
         ends: number;
@@ -78,16 +106,36 @@ export function createLiveCalls({
     mine.voice.end();
     mine.next?.voice?.end();
     // Without an answer the service charges what it held.
-    const answer = await service({ do: 'end', id: mine.id }).catch(() => undefined);
-    return answer ? { left: (answer as { left: number }).left } : {};
+    const answer = (await mine.source
+      .service({ do: 'end', id: mine.id })
+      .catch(() => undefined)) as { left?: number } | undefined;
+    return answer?.left === undefined ? {} : { left: answer.left };
   }
 
+  const sourceOf = (body: JsonObject): Source => {
+    if (body.source === undefined || body.source === 'maxelle')
+      return { service, session, offline: voiceSays.offline };
+    if (body.source !== 'gemini') throw new ApiError(400, 'This request is not valid.');
+    return {
+      service: ownTime(word(body.apiKey, 500), now),
+      session: ownSession,
+      offline: voiceSays.ownOffline,
+    };
+  };
+  /** Our own sentence about an own key is kept. Anything else is only a missing connection. */
+  const failure = (error: unknown, { offline }: Source) => {
+    const said = error instanceof Error ? error.message : '';
+    const known: string[] = [voiceSays.ownKey, voiceSays.ownQuota];
+    return new ApiError(502, known.includes(said) ? said : offline);
+  };
+
   async function connect(
+    source: Source,
     granted: Granted,
     body: JsonObject,
     events: VoiceEvent[],
   ): Promise<VoiceSession> {
-    const voice = session((event) => void events.push(event));
+    const voice = source.session((event) => void events.push(event));
     await voice.start(granted.token, {
       instruction: word(body.instruction, 60_000),
       voice: word(body.voice, 40),
@@ -121,15 +169,16 @@ export function createLiveCalls({
     async open(body) {
       word(body.instruction, 60_000);
       word(body.voice, 40);
+      const source = sourceOf(body);
       await close();
-      const granted = (await service({ do: 'start' })) as Granted;
+      const granted = (await source.service({ do: 'start' })) as Granted;
       const events: VoiceEvent[] = [];
       let voice: VoiceSession;
       try {
-        voice = await connect(granted, body, events);
-      } catch {
-        await service({ do: 'end', id: granted.id }).catch(() => {});
-        throw new ApiError(502, voiceSays.offline);
+        voice = await connect(source, granted, body, events);
+      } catch (error) {
+        await source.service({ do: 'end', id: granted.id }).catch(() => {});
+        throw failure(error, source);
       }
       const watch = setInterval(() => {
         if (call && now() - call.seen > idleMs) void close();
@@ -137,6 +186,7 @@ export function createLiveCalls({
       watch.unref();
       call = {
         id: granted.id,
+        source,
         voice,
         events,
         ends: now() + granted.ms,
@@ -196,17 +246,17 @@ export function createLiveCalls({
       };
       mine.next = next;
       void (async () => {
-        const granted = (await service({ do: 'token', id: mine.id })) as Granted;
+        const granted = (await mine.source.service({ do: 'token', id: mine.id })) as Granted;
         const ends = now() + granted.ms;
-        const voice = await connect(granted, body, next.events).catch(() => {
-          throw new ApiError(502, voiceSays.offline);
+        const voice = await connect(mine.source, granted, body, next.events).catch((error) => {
+          throw failure(error, mine.source);
         });
         if (call !== mine || mine.next !== next) return voice.end();
         next.ends = ends;
         next.left = granted.left;
         next.voice = voice;
       })().catch((error: unknown) => {
-        next.failed = error instanceof ApiError ? error.message : voiceSays.offline;
+        next.failed = error instanceof ApiError ? error.message : mine.source.offline;
       });
       return state(mine);
     },

@@ -91,11 +91,16 @@ const awayInstruction =
 
 const maxNotes = 20;
 /** Notes for one reply. When there are many, the ones about the last question come first. */
-export function notesFor(workspace: Workspace, roomId: string, agent: Agent): MemoryNote[] {
+export function notesFor(
+  workspace: Workspace,
+  roomId: string,
+  agent: Agent,
+  cloud = !modelStaysHere(workspace, agent.id),
+): MemoryNote[] {
   const notes = visibleMemory(workspace, {
     agentId: agent.id,
     roomId,
-    cloud: !modelStaysHere(workspace, agent.id),
+    cloud,
   });
   if (notes.length <= maxNotes) return notes;
   const question = workspace.rooms

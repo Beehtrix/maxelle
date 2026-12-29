@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { geminiLive, type VoiceEvent } from '../sync/voice.js';
+import { geminiLive, voiceSays, type VoiceEvent } from '../sync/voice.js';
 import { fakeVoices } from '../sync/voice-testing.js';
 import { createLiveCalls } from './calls.js';
 
@@ -21,10 +21,14 @@ interface Peer {
   on(event: 'message', listener: (data: Buffer) => void): void;
   send(data: Buffer): void;
   terminate(): void;
+  close(code: number, reason: string): void;
 }
 interface Server {
   once(event: 'listening', listener: () => void): void;
-  on(event: 'connection', listener: (socket: Peer, request: { url?: string }) => void): void;
+  on(
+    event: 'connection',
+    listener: (socket: Peer, request: { url?: string; headers: Record<string, unknown> }) => void,
+  ): void;
   address(): { port: number };
   close(): void;
   clients: Set<Peer>;
@@ -35,13 +39,16 @@ const { WebSocketServer } = createRequire(import.meta.url)('ws') as {
 };
 
 /** Speaks as much of the protocol of the Live API as a call needs. */
-async function liveServer() {
+async function liveServer(refuse = '') {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const tokens: string[] = [];
   const got: Message[] = [];
+  const keys: unknown[] = [];
   server.on('connection', (socket, request) => {
     tokens.push(new URL(request.url!, 'http://local').searchParams.get('access_token')!);
+    keys.push(request.headers['x-goog-api-key']);
+    if (refuse) return socket.close(1008, refuse);
     const send = (message: object) => socket.send(Buffer.from(JSON.stringify(message)));
     socket.on('message', (data) => {
       const message = JSON.parse(String(data)) as Message;
@@ -62,7 +69,7 @@ async function liveServer() {
     });
   });
   const { port } = server.address();
-  return { url: `ws://127.0.0.1:${port}`, tokens, got, server };
+  return { url: `ws://127.0.0.1:${port}`, tokens, keys, got, server };
 }
 
 const until = async (done: () => boolean) => {
@@ -113,6 +120,63 @@ test('a server that goes away is reported once', async () => {
   await until(() => events.length > 0);
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(events, [{ type: 'lost' }]);
+});
+
+test('an own key goes in a header, and a refusal is said in our words', async () => {
+  const live = await liveServer();
+  const voice = geminiLive(() => {}, { own: true, url: live.url });
+  await voice.start('my-own-key', { instruction: 'x', voice: 'Kore' });
+  assert.deepEqual([live.keys, live.tokens], [['my-own-key'], [null]]);
+  voice.end();
+  live.server.close();
+  for (const [reason, says] of [
+    ['API key not valid. Please pass a valid API key: my-own-key', voiceSays.ownKey],
+    ['You exceeded your current quota', voiceSays.ownQuota],
+    ['Internal error', voiceSays.ownOffline],
+  ] as const) {
+    const refusing = await liveServer(reason);
+    const refused = geminiLive(() => {}, { own: true, url: refusing.url });
+    await assert.rejects(refused.start('my-own-key', { instruction: 'x', voice: 'Kore' }), {
+      message: says,
+    });
+    refusing.server.close();
+  }
+});
+
+test('a call on an own key never asks our service, renews itself and ends after an hour', async () => {
+  let at = 0;
+  const voices = fakeVoices();
+  const calls = createLiveCalls({
+    service: async () => assert.fail('Our service was asked.'),
+    session: () => assert.fail('The voice of our account was used.'),
+    ownSession: voices.session,
+    now: () => at,
+  });
+  const setup = { instruction: 'i', voice: 'Kore' };
+  await assert.rejects(calls.act({ do: 'open', source: 'gemini', ...setup }), { status: 400 });
+  await assert.rejects(calls.act({ do: 'open', source: 'other', apiKey: 'k', ...setup }), {
+    status: 400,
+  });
+  type Answer = { id: string; ms: number; left: number; renew?: boolean; ended?: string };
+  const act = async (body: object) => (await calls.act(body as never)) as Answer;
+  const opened = await act({ do: 'open', source: 'gemini', apiKey: 'my-own-key', ...setup });
+  assert.doesNotMatch(JSON.stringify(opened), /my-own-key/);
+  assert.equal(Math.round(opened.left + opened.ms / 60_000), 60);
+  let step: Answer = opened;
+  let connections = 1;
+  while (!step.ended && at < 90 * 60_000) {
+    at += 5000;
+    step = await act({ do: 'step', id: opened.id });
+    if (!step.renew) continue;
+    connections++;
+    await act({ do: 'prepare', id: opened.id, ...setup });
+    await settled();
+    step = await act({ do: 'step', id: opened.id, swap: true });
+  }
+  assert.equal(step.ended, 'minutes');
+  assert.equal(Math.round(at / 60_000), 60);
+  assert.ok(connections >= 8 && connections <= 10, `${connections}`);
+  await calls.close();
 });
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5));

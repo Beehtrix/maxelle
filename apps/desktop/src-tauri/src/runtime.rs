@@ -25,6 +25,7 @@ const DOCUMENTS_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const CLOUD: &str = include_str!("../../../../packages/sync/cloud.ts");
 const FILES: &str = "/v1/files";
 const HEAR: &str = "/v1/voice/hear";
+const LIVE_CALL: &str = "/v1/voice/live";
 const PROJECT: &str = "/v1/project/";
 const HIDDEN: &str = "/v1/hidden/";
 const SOCIAL: &str = "/v1/social/";
@@ -735,6 +736,15 @@ async fn attach_model_credential(body: &mut Value) -> Result<Option<String>, Str
     Ok(key)
 }
 
+/// Only the start of a call on the person's own key takes one, and never from the window.
+fn live_call_takes_key(body: &Value) -> Result<bool, String> {
+    let fields = body.as_object().ok_or("Expected a call.")?;
+    if fields.contains_key("apiKey") {
+        return Err("The call contains unsupported fields.".into());
+    }
+    Ok(body["do"] == "open" && body["source"] == "gemini")
+}
+
 async fn project(app: AppHandle, path: String, mut body: Value) -> Result<Value, String> {
     let key = match super::project::validate(&path[PROJECT.len()..], &body)? {
         Some("openai") => Some(
@@ -918,6 +928,15 @@ pub async fn runtime_request(
         key
     } else if path == "/v1/models/list" {
         attach_listing_credential(body.as_mut().ok_or("Expected a provider.")?).await?
+    } else if path == LIVE_CALL {
+        let call = body.as_mut().ok_or("Expected a call.")?;
+        if live_call_takes_key(call)? {
+            let key = gemini_key().await?;
+            call["apiKey"] = Value::String(key.clone());
+            Some(key)
+        } else {
+            None
+        }
     } else {
         None
     };
@@ -1350,6 +1369,15 @@ mod tests {
         ] {
             assert!(!is_model_route(path));
         }
+    }
+
+    #[test]
+    fn only_the_start_of_an_own_live_call_takes_the_key() {
+        let takes = |body: Value| live_call_takes_key(&body);
+        assert_eq!(takes(serde_json::json!({"do":"open","source":"gemini"})), Ok(true));
+        assert_eq!(takes(serde_json::json!({"do":"open"})), Ok(false));
+        assert_eq!(takes(serde_json::json!({"do":"step","source":"gemini"})), Ok(false));
+        assert!(takes(serde_json::json!({"do":"open","source":"gemini","apiKey":"k"})).is_err());
     }
 
     #[test]

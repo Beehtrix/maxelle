@@ -1,6 +1,6 @@
 import type { Agent, Room, Workspace } from '@maxelle/core';
 import { notesFor } from './conversation-context.js';
-import { voiceSays, type VoiceEvent } from '../../../packages/sync/voice.js';
+import { voiceSays, type LiveSource, type VoiceEvent } from '../../../packages/sync/voice.js';
 import type { CallClock, CallSession, CallState } from './voice-call.js';
 
 export interface LiveBridge {
@@ -35,7 +35,8 @@ export interface LiveHost {
 /** What the voice is told. It is billed with every turn, so it is kept short. */
 export function liveInstruction(state: Workspace, room: Room, agent: Agent): string {
   const nameOf = (id: string) => state.agents.find((entry) => entry.id === id)?.name ?? 'Agent';
-  const notes = JSON.stringify(notesFor(state, room.id, agent).map((note) => note.text));
+  // The voice is in the cloud, also when the agent's own model runs on this computer.
+  const notes = JSON.stringify(notesFor(state, room.id, agent, true).map((note) => note.text));
   const past = room.messages
     .slice(-12)
     .map(
@@ -144,10 +145,14 @@ interface Step {
   ended?: 'minutes' | 'lost';
 }
 
-/** The sentence of an error when it is one of ours, or that there is no connection. */
-const why = (error: unknown): string => {
-  const said = String(error instanceof Error ? error.message : error);
-  return Object.values(voiceSays).find((known) => said.includes(known)) ?? voiceSays.offline;
+/** What a call says when its time or its connection ends. */
+const words: Record<LiveSource, { left: string; over: string; offline: string }> = {
+  maxelle: { left: 'of Maxelle voice left', over: voiceSays.used, offline: voiceSays.offline },
+  gemini: {
+    left: 'left in this call',
+    over: voiceSays.ownLong,
+    offline: voiceSays.ownOffline,
+  },
 };
 
 export class LiveCall implements CallSession {
@@ -181,6 +186,7 @@ export class LiveCall implements CallSession {
   private readonly clock: CallClock;
   private readonly player: LivePlayer;
   private readonly host: LiveHost;
+  private readonly source: LiveSource;
 
   constructor(
     bridge: LiveBridge,
@@ -188,12 +194,22 @@ export class LiveCall implements CallSession {
     player: LivePlayer,
     host: LiveHost,
     speaker: string,
+    source: LiveSource = 'maxelle',
   ) {
+    this.source = source;
     this.bridge = bridge;
     this.clock = clock;
     this.player = player;
     this.host = host;
     this.speaker = speaker;
+  }
+
+  /** The sentence of an error when it is one of ours, or that there is no connection. */
+  private why(error: unknown): string {
+    const said = String(error instanceof Error ? error.message : error);
+    return (
+      Object.values(voiceSays).find((known) => said.includes(known)) ?? words[this.source].offline
+    );
   }
 
   private set(patch: Partial<CallState>): void {
@@ -209,13 +225,14 @@ export class LiveCall implements CallSession {
       if (!this.running) return void this.bridge.discard().catch(() => {});
       const opened = (await this.bridge.live({
         do: 'open',
+        source: this.source,
         ...this.host.agent(this.speaker),
       })) as { id: string };
       this.id = opened.id;
       if (!this.running) return this.close();
       await this.loop();
     } catch (error) {
-      if (this.running) this.fail(why(error));
+      if (this.running) this.fail(this.why(error));
     }
   }
 
@@ -249,10 +266,10 @@ export class LiveCall implements CallSession {
         if (step.failed) {
           this.coming = undefined;
           this.cut = false;
-          this.set({ note: why(step.failed) });
+          this.set({ note: this.why(step.failed) });
         }
         if (step.ended)
-          return this.fail(step.ended === 'minutes' ? voiceSays.used : voiceSays.offline);
+          return this.fail(words[this.source][step.ended === 'minutes' ? 'over' : 'offline']);
         this.time(step);
         if (step.renew && !this.coming) this.wanted ??= { agentId: this.speaker };
       }
@@ -287,7 +304,7 @@ export class LiveCall implements CallSession {
     const minutes = Math.ceil(left + ms / 60_000);
     const note =
       minutes <= lowMinutes
-        ? `About ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} of Maxelle voice left.`
+        ? `About ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ${words[this.source].left}.`
         : '';
     if (note && note !== this.state.note) this.set({ note });
   }

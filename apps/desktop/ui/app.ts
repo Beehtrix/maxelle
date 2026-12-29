@@ -249,7 +249,7 @@ import { previewReply, replyProblem } from './reply-error.js';
 import { FileShelf, fromBase64, pastedFiles, decodeText } from './files.js';
 import { changeView, fileTray, fileWindow } from './views/file-card.js';
 import { createCalls } from './views/voice-call.js';
-import { voiceSection, type VoiceChoice } from './views/voice-settings.js';
+import { geminiVoiceConsent, voiceSection, type VoiceChoice } from './views/voice-settings.js';
 import { liveInstruction } from './live-call.js';
 import { liveVoice } from '../../../packages/sync/voice.js';
 import { callsOpen } from '../../../packages/sync/plan.js';
@@ -1573,8 +1573,10 @@ const focusMode = new FocusMode({
   say: sayInFocus,
   push: focusState,
 });
-const callVoice = (): VoiceChoice =>
-  localStorage.getItem('maxelle.voice') === 'maxelle' ? 'maxelle' : 'local';
+const callVoice = (): VoiceChoice => {
+  const kept = localStorage.getItem('maxelle.voice');
+  return kept === 'maxelle' || kept === 'gemini' ? kept : 'local';
+};
 const calls = createCalls({
   bridge: {
     onDevice: voiceOnDevice,
@@ -1612,13 +1614,13 @@ const calls = createCalls({
   openSettings: () => void go('settings'),
   closed: () => app.querySelector<HTMLElement>('[data-action="call-start"]')?.focus(),
   cloud: {
-    on: () =>
-      native &&
-      callsOpen &&
-      callVoice() === 'maxelle' &&
-      cloud.view.state === 'on' &&
-      !!cloud.view.billing?.minutes &&
-      cloud.view.billing.minutes.used < cloud.view.billing.minutes.included,
+    source() {
+      const choice = callVoice();
+      if (!native || choice === 'local') return undefined;
+      if (choice === 'gemini') return ui.hasGeminiKey ? choice : undefined;
+      const minutes = cloud.view.state === 'on' ? cloud.view.billing?.minutes : undefined;
+      return callsOpen && minutes && minutes.used < minutes.included ? choice : undefined;
+    },
     bridge: {
       listen: voiceStreamStart,
       take: voiceStreamTake,
@@ -2262,12 +2264,15 @@ function render(background = false) {
         documents: papers.view,
       }),
       onThisComputer(provider === 'ollama' ? model : '', false),
-      voiceSection({
-        choice: callVoice(),
-        signedIn: cloud.view.state === 'on',
-        plan: cloud.view.plan,
-        billing: cloud.view.billing,
-      }),
+      native
+        ? voiceSection({
+            choice: callVoice(),
+            geminiKey: ui.hasGeminiKey === true,
+            signedIn: cloud.view.state === 'on',
+            plan: cloud.view.plan,
+            billing: cloud.view.billing,
+          })
+        : '',
     );
   } else if (ui.page === 'team')
     body = teamView(store.current, ui.crew, {
@@ -4774,6 +4779,14 @@ async function handleAction(
       render();
       app.querySelector<HTMLElement>('.home-note-next')?.focus({ preventScroll: true });
       break;
+    case 'live-gemini':
+      localStorage.setItem('maxelle.voice', 'gemini');
+      render();
+      // The next dialog takes the place of this one.
+      if (!ui.hasGeminiKey) return providerAction('provider-key', 'gemini');
+      close();
+      notice('Voice for calls saved.');
+      break;
     case 'call-start':
       if (meetings?.recording)
         return notice(
@@ -5650,7 +5663,14 @@ document.addEventListener('change', (ev) => {
     return;
   }
   if (ev.target.id === 'call-voice') {
-    localStorage.setItem('maxelle.voice', ev.target.value);
+    const { value } = ev.target;
+    if (value === 'gemini') {
+      // Back to what is saved until the person agrees.
+      ev.target.value = callVoice();
+      return modal('Talk live with Gemini', geminiVoiceConsent(ui.hasGeminiKey === true));
+    }
+    localStorage.setItem('maxelle.voice', value);
+    render();
     notice('Voice for calls saved.');
     return;
   }

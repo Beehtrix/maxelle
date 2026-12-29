@@ -6,6 +6,15 @@
 export const liveModel = 'gemini-3.8-live';
 export const liveUrl =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+/** The same service, opened with the person's own key instead of a token of ours. */
+const ownUrl =
+  'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+/** Whose account a live call runs on. Another live model gets its name here and its own session. */
+export type LiveSource = 'maxelle' | 'gemini';
+/** Google ends a connection after about ten minutes, so the next one takes over before that. */
+export const ownConnectionMinutes = 8;
+/** The longest call on an own key, so that a forgotten one does not go on costing. */
+export const ownCallMinutes = 60;
 export const inputRate = 16_000;
 export const outputRate = 24_000;
 /** A token is good for this long. A new one is given only in its last seconds, for the same call. */
@@ -28,6 +37,10 @@ export const voiceSays = {
   plan: 'Maxelle voice comes with Premium and Ultimate.',
   unknownPlan: 'Your plan could not be checked. Try again soon.',
   offline: 'There is no connection to Maxelle voice.',
+  ownOffline: 'There is no connection to Gemini Live.',
+  ownKey: 'Google did not accept your Gemini API key.',
+  ownQuota: 'Your Gemini API key has reached its limit at Google.',
+  ownLong: 'A call with Gemini Live lasts an hour at most.',
 } as const;
 
 const liveVoices = [
@@ -145,14 +158,36 @@ export function liveEvents(message: unknown): VoiceEvent[] {
   return events;
 }
 
+/** Google closes the connection with a sentence. Only our own words leave. */
+const ownFailure = (reason: string): string =>
+  /api.?key|permission|unauthenticated|credential/i.test(reason)
+    ? voiceSays.ownKey
+    : /quota|exhausted|billing|rate/i.test(reason)
+      ? voiceSays.ownQuota
+      : voiceSays.ownOffline;
+
+interface LiveOptions {
+  /** The first argument of `start` is the person's own key. It goes in a header, not the address. */
+  own?: boolean;
+  url?: string;
+  open?: (address: string, headers?: Record<string, string>) => Socket;
+  now?: () => number;
+  readyMs?: number;
+}
+
+// Node takes headers here, which the types of browsers do not know.
+const connection = (address: string, headers?: Record<string, string>): Socket =>
+  headers ? new WebSocket(address, { headers } as unknown as string[]) : new WebSocket(address);
+
 export function geminiLive(
   emit: (event: VoiceEvent) => void,
   {
-    url = liveUrl,
-    open = (address: string): Socket => new WebSocket(address),
+    own = false,
+    url = own ? ownUrl : liveUrl,
+    open = connection,
     now = Date.now,
     readyMs = 10_000,
-  } = {},
+  }: LiveOptions = {},
 ): VoiceSession {
   let socket: Socket | undefined;
   let ready = false;
@@ -169,15 +204,17 @@ export function geminiLive(
   };
   return {
     start(token, { instruction, voice }) {
-      const mine = open(`${url}?access_token=${encodeURIComponent(token)}`);
+      const mine = own
+        ? open(url, { 'x-goog-api-key': token })
+        : open(`${url}?access_token=${encodeURIComponent(token)}`);
       socket = mine;
       return new Promise<void>((resolve, reject) => {
-        const fail = () => {
+        const fail = (reason = '') => {
           clearTimeout(timer);
-          reject(new Error('Maxelle voice could not be reached.'));
+          reject(new Error(own ? ownFailure(reason) : 'Maxelle voice could not be reached.'));
           if (socket === mine) end();
         };
-        const timer = setTimeout(fail, readyMs);
+        const timer = setTimeout(() => fail(), readyMs);
         mine.addEventListener('open', () =>
           mine.send(
             JSON.stringify({
@@ -221,9 +258,9 @@ export function geminiLive(
             liveEvents(message).forEach(emit);
           });
         });
-        const gone = () => {
+        const gone = (event: Event) => {
           if (socket !== mine) return;
-          if (!ready) return fail();
+          if (!ready) return fail(String((event as CloseEvent).reason ?? ''));
           end();
           emit({ type: 'lost' });
         };

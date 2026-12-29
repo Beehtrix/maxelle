@@ -4,12 +4,13 @@ import test from 'node:test';
 import { createWorkspace } from '@maxelle/core';
 import { planPanel, premiumDialog } from './views/plan.js';
 import { settingsView } from './views/settings.js';
-import { voiceSection, type VoiceSetting } from './views/voice-settings.js';
+import { geminiVoiceConsent, voiceSection, type VoiceSetting } from './views/voice-settings.js';
 import { callsOpen, meetingBotsOpen } from '../../../packages/sync/plan.js';
 import { withMetering } from '../../landing/server/metering.js';
 
 const paid: VoiceSetting = {
   choice: 'maxelle',
+  geminiKey: false,
   signedIn: true,
   plan: 'premium',
   billing: { open: true, subscribed: true, credits: 0 },
@@ -20,7 +21,7 @@ test('while calls are closed, neither Settings nor the plan texts offer Maxelle 
   assert.equal(callsOpen, false);
   const view = { state: 'on', plan: 'premium', billing: paid.billing } as never;
   for (const plan of ['basic', 'premium', 'ultimate'] as const)
-    assert.equal(voiceSection({ ...paid, plan }), '');
+    assert.doesNotMatch(voiceSection({ ...paid, plan }), offered);
   assert.doesNotMatch(planPanel(view), offered);
   assert.doesNotMatch(premiumDialog(view), offered);
   const settings = settingsView(createWorkspace(), {
@@ -30,6 +31,16 @@ test('while calls are closed, neither Settings nor the plan texts offer Maxelle 
     hasKey: false,
   });
   assert.doesNotMatch(settings, /set-voice|data-id="voice"|maxelle voice/i);
+});
+
+test('an own Gemini key is offered while calls are closed, and asked for when there is none', () => {
+  const own: VoiceSetting = { ...paid, choice: 'gemini', plan: 'basic', signedIn: false };
+  assert.match(voiceSection(own), /value="gemini" selected/);
+  assert.match(voiceSection(own), /provider-key/);
+  assert.doesNotMatch(voiceSection({ ...own, geminiKey: true }), /provider-key/);
+  assert.doesNotMatch(voiceSection({ ...own, choice: 'local' }), /goes to Google|provider-key/);
+  for (const text of [/goes to Google/, /bills your key/, /billing turned on/, /18 or older/])
+    assert.match(geminiVoiceConsent(true), text);
 });
 
 test('while bots are closed, no plan text offers one and the account does not report one', async () => {

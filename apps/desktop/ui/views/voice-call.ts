@@ -14,7 +14,7 @@ import {
   type ChosenVoice,
 } from '../voice-call.js';
 import { LiveCall, type LiveBridge, type LivePlayer } from '../live-call.js';
-import { outputRate } from '../../../../packages/sync/voice.js';
+import { outputRate, type LiveSource } from '../../../../packages/sync/voice.js';
 
 export interface BundledVoice {
   /** False when it does not speak the language. */
@@ -171,13 +171,24 @@ const control = (name: string, label: string, pictogram: IconName) =>
 const person = (agent: Agent) =>
   `<li class="call-person" data-agent="${e(agent.id)}">${face(agent)}<span>${e(agent.name)}</span></li>`;
 
-export function callMarkup(title: string, agents: readonly Agent[], cloud = false): string {
+const sent: Record<LiveSource, string> = {
+  maxelle: 'Maxelle voice. Your voice goes to Google while the call lasts.',
+  gemini: 'Gemini Live, on your key. Your voice goes to Google while the call lasts.',
+};
+
+/** Minutes and seconds of a call that costs the person money. */
+export const callTime = (ms: number): string => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+export function callMarkup(title: string, agents: readonly Agent[], cloud?: LiveSource): string {
   return (
     '<header class="call-head"><h2 id="call-title">Voice call</h2><p>' +
     e(title) +
     '</p>' +
     (cloud
-      ? '<p class="call-cloud">Maxelle voice. Your voice goes to Google while the call lasts.</p>'
+      ? `<p class="call-cloud">${sent[cloud]} <span class="call-time" role="timer" aria-label="Length of the call">0:00</span></p>`
       : '') +
     '</header><div class="call-stage"><ul class="call-people" aria-label="In this call">' +
     agents.map(person).join('') +
@@ -281,9 +292,9 @@ export interface CallsDeps {
   };
   openSettings(): void;
   closed(): void;
-  /** The cloud voice, when the person chose it and has minutes. */
+  /** The live voice, when the person chose one and it can be used. */
   cloud?: {
-    on(): boolean;
+    source(): LiveSource | undefined;
     bridge: LiveBridge;
     player?(): LivePlayer;
     agent(roomId: string, agentId: string): { instruction: string; voice: string };
@@ -311,14 +322,16 @@ export function createCalls(deps: CallsDeps) {
       return state.agents.filter((agent) => ids.includes(agent.id));
     };
     let shown = members();
-    const cloud = deps.cloud?.on() ? deps.cloud : undefined;
+    const source = deps.cloud?.source();
+    const cloud = source && deps.cloud;
     const dialog = document.createElement('dialog');
     dialog.className = 'call-window';
     dialog.setAttribute('aria-labelledby', 'call-title');
-    dialog.innerHTML = callMarkup(room.title, shown, !!cloud);
+    dialog.innerHTML = callMarkup(room.title, shown, source);
     let phase = '';
     let replies = 0;
     let live: LiveCall | undefined;
+    let ticking: ReturnType<typeof setInterval> | undefined;
     const clock: CallClock = {
       now: () => performance.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -340,7 +353,15 @@ export function createCalls(deps: CallsDeps) {
         if (ask) ask.focus();
         else if (lost) dialog.querySelector<HTMLElement>('[data-call="mute"]')?.focus();
       }
+      if (live && open?.cloud && state.phase === 'listening' && !ticking) {
+        const since = clock.now();
+        ticking = setInterval(() => {
+          const time = dialog.querySelector('.call-time');
+          if (time) time.textContent = callTime(clock.now() - since);
+        }, 1000);
+      }
       if (state.phase !== 'ended' || open?.dialog !== dialog) return;
+      clearInterval(ticking);
       open = undefined;
       dialog.close();
       dialog.remove();
@@ -390,11 +411,13 @@ export function createCalls(deps: CallsDeps) {
             const call = local(live!.agentId);
             call.state.note = `${why} The call goes on with the voice on this computer.`;
             open = { ...open, call, cloud: false };
+            clearInterval(ticking);
             dialog.querySelector('.call-cloud')?.remove();
             void call.start();
           },
         },
         speaking,
+        source,
       );
     const call: CallSession = live ?? local(speaking);
     const small = (on: boolean) => {
