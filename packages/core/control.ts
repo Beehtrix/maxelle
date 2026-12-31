@@ -146,7 +146,7 @@ const mostInARow = 4;
 export function afterControl(room: Room): string {
   const [asked, result] = room.messages.slice(-2);
   const then = asked?.control?.state === 'allowed' && asked.control.then;
-  if (!then || !result?.work?.target || result.agentId !== asked.agentId) return '';
+  if (!then || result?.role !== 'assistant' || result.agentId !== asked.agentId) return '';
   const since = room.messages.slice(room.messages.findLastIndex(({ role }) => role === 'user') + 1);
   return since.filter(({ control }) => control).length < mostInARow ? then : '';
 }

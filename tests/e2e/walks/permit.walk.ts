@@ -43,6 +43,7 @@ walk('what is off is turned on in the chat, and the request goes on', async (ope
   };
   let dictating = 0;
   app.model.on(({ last, system: told }) => {
+    if (told.startsWith('You check the last reply')) return { text: '{}' };
     if (last.includes('write XYZ')) {
       assert.match(told, /Switched off now: "computer"/);
       return {

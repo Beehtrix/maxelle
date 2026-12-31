@@ -83,7 +83,7 @@ test('an agent gets the turn back after a task, a few times at most', () => {
   const reply = '```maxelle-control\n{"target":"cloud","task":"Read","then":"Write slides"}\n```';
   assert.equal(core.extractControl(reply, ['cloud']).control?.then, 'Write slides');
   const asked = { control: { ...started, then: 'Write slides' } };
-  const result = { work: { items: [], seconds: 1, target: 'cloud' as const } };
+  const result = {};
   const person = { role: 'user' as const };
   assert.equal(core.afterControl(room(person, asked, result)), 'Write slides');
   assert.equal(core.afterControl(room(person, asked, result, person)), '');
