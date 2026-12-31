@@ -15,10 +15,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/maxelle-demo.gif" alt="Maxelle asks once whether to prepare a brief before the Monday product sync, prepares it, then proposes a new time for two overlapping meetings and waits for approval" width="860">
+  <a href="apps/landing/media/trailer.mp4"><img src="docs/media/maxelle-film.webp" alt="One message about opening a cafe goes to a team of agents. Two of them work at once, the plan comes back as documents, the laptop closes and the phone carries on, and the mail waits for a yes" width="860"></a>
 </p>
 
-<p align="center"><sub>Recorded in the app with sample data. <a href="apps/landing/media/trailer.mp4">Watch the 50 second film</a> (staged scenes).</sub></p>
+<p align="center"><sub>Staged scenes with sample data. <a href="apps/landing/media/trailer.mp4">Watch the 24 second film with sound</a>.</sub></p>
 
 ## What it does
 

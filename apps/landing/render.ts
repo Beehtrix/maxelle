@@ -51,7 +51,7 @@ function dialog(media: ReadonlySet<string>): string {
     (media.has('trailer.vtt')
       ? '<track kind="captions" src="./media/trailer.vtt" srclang="en" label="English">'
       : '') +
-    '</video><p class="trailer-note">Staged scenes. App screens show sample data.</p></dialog>'
+    '</video><p class="trailer-note">One message about opening a cafe goes to a team of agents. The plan comes back as documents, and the mail waits for your yes. Staged scenes with sample data.</p></dialog>'
   );
 }
 
@@ -196,12 +196,13 @@ function structuredData(release: Release | undefined, media: ReadonlySet<string>
   if (media.has('trailer.mp4'))
     graph.push({
       '@type': 'VideoObject',
-      name: 'Maxelle: ready before you ask',
-      description: 'A short film about an assistant that has things ready in time. Staged scenes.',
+      name: 'Maxelle: one message, a whole team',
+      description:
+        'One message about opening a cafe goes to a team of agents, the plan comes back as documents, and the mail waits for a yes. Staged scenes.',
       thumbnailUrl: site + 'media/trailer-poster.jpg',
       contentUrl: site + 'media/trailer.mp4',
-      uploadDate: '2026-12-23T06:00:00Z',
-      duration: 'PT51S',
+      uploadDate: '2026-12-31T17:00:00Z',
+      duration: 'PT24S',
     });
   const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph });
   return `<script type="application/ld+json">${json.replaceAll('<', '\\u003c')}</script>`;
