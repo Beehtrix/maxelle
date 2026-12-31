@@ -1,5 +1,13 @@
 import { fireEvent, screen } from 'expo-router/testing-library';
-import { saveAutomation, saveFlow, type Workspace } from '@maxelle/core';
+import {
+  addMessage,
+  createRoom,
+  proposeAutomation,
+  proposePlan,
+  saveAutomation,
+  saveFlow,
+  type Workspace,
+} from '@maxelle/core';
 import { controls, heightOf, nameOf, open, settle } from './app';
 import { fakePlatform, used } from './fake';
 
@@ -112,4 +120,54 @@ test('the account panel keeps the code and the deletion behind a panel of their 
   expect(screen.queryByText('Delete the synced copy?')).toBeNull();
   await press('Sign out');
   expect(phone.secrets.has('account.session')).toBe(false);
+});
+
+const answered = () =>
+  addMessage(createRoom(used(), { id: 'r', agentIds: ['maxelle'] }), 'r', {
+    id: 'm',
+    role: 'assistant',
+    agentId: 'maxelle',
+    text: 'Here it is.',
+  });
+
+test('an automation from a reply is added, changed and undone in the chat', async () => {
+  const workspace = proposeAutomation(answered(), 'r', 'm', {
+    title: 'Morning news',
+    instruction: 'Read the news',
+    days: [1, 3, 5],
+    time: '08:00',
+    web: true,
+  });
+  const phone = fakePlatform({ workspace });
+  const saved = () => phone.services.store.view.workspace.automations ?? [];
+  await open(phone.services, '/chat/r');
+  expect(screen.getByText('Mon, Wed, Fri at 08:00, uses the web')).toBeTruthy();
+  await press('Add');
+  expect(saved()).toMatchObject([{ title: 'Morning news', days: [1, 3, 5], enabled: true }]);
+  expect(screen.getByText('Automation added')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Change' })).toBeTruthy();
+  await press('Undo');
+  expect(saved()).toHaveLength(0);
+  expect(screen.queryByText('Automation added')).toBeNull();
+});
+
+test('events that repeat wait for a tap when the computer only proposed them', async () => {
+  const workspace = proposePlan(answered(), 'r', 'm', [
+    {
+      kind: 'event',
+      title: 'Training',
+      date: '2030-01-07',
+      time: '18:00',
+      end: '19:00',
+      remindMinutes: null,
+      repeat: { days: [1, 3, 5], until: '2030-01-18' },
+    },
+  ]);
+  const phone = fakePlatform({ workspace });
+  await open(phone.services, '/chat/r');
+  expect(screen.getByText('Mon, Wed, Fri, 18:00, until Jan 18')).toBeTruthy();
+  await press('Add');
+  expect(phone.services.store.view.workspace.events).toHaveLength(6);
+  await press('Undo');
+  expect(phone.services.store.view.workspace.events).toHaveLength(0);
 });

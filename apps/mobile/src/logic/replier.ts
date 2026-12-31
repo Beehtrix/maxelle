@@ -356,7 +356,7 @@ export class Replier {
     if (handsOver && needsComputer(reply)) return true;
     const asked = extractPermit(reply, off);
     reply = asked.text;
-    let missed = false;
+    let missed: ReturnType<typeof keepReply>['missed'];
     await store.update((current) => {
       const { text, call } = extractTeam(reply);
       const said = text.startsWith(agent.name + ':') ? text.slice(agent.name.length + 1) : text;
@@ -383,7 +383,7 @@ export class Replier {
       );
       // Before the message shows, so its card does not search again.
       if (around.length) nearby?.keep(saved.id, around);
-      missed = saved.missed && !inTeam;
+      missed = inTeam ? undefined : saved.missed;
       const plan = saved.workspace.rooms
         .find(({ id }) => id === roomId)
         ?.messages.find(({ id }) => id === saved.id)?.plan;
@@ -416,7 +416,12 @@ export class Replier {
         needYes: (ids) => ids.some((id) => bringsCompany(current, roomId, id)),
       });
     });
-    if (missed) throw new Error('Nothing was added to your plan. Say the day and time once more.');
+    if (missed)
+      throw new Error(
+        missed === 'plan'
+          ? 'Nothing was added to your plan. Say the day and time once more.'
+          : 'The automation was not added. Say the days, the time and what to do once more.',
+      );
     return false;
   }
 }

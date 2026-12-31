@@ -35,7 +35,7 @@
 - **A list for longer work.** An agent keeps its steps in one card in the conversation: done, now and next. It is kept after a restart, and any step can become a task of yours.
 - **Calendar and tasks.** Fill them in by hand or by asking. Reminders follow a meeting when it moves.
 - **Your other calendars.** Turn on Apple Calendar (on a Mac) or your main Google Calendar, and their events show in Maxelle and on your phone, to read. Each event says where else it goes, and changes follow. Google asks you its own question before it takes a change from the computer. The phone adds events to its own calendars by itself, also with the computer off.
-- **Automations.** A question answered on a schedule while the app is open. With Premium or Ultimate you can move one to the cloud, and it runs with the computer off.
+- **Automations.** A question answered on a schedule while the app is open. Ask for one in any chat, also on the phone. With Premium or Ultimate you can move one to the cloud, and it runs with the computer off.
 - **Memory.** Agents save lasting preferences. You see each note and can undo it.
 - **What Maxelle knows.** A sphere you can turn, with a ray for every habit, note, person and time it learned. Open one to see where it came from, correct it or make Maxelle forget it.
 - **How far it may go.** Maxelle learns from your answers whether to only tell you or to get things ready first. You can set that yourself for each kind of help. Either way, a change waits for your click.

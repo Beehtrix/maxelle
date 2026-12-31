@@ -36,7 +36,7 @@ test('a plan in a reply lands on the list and in the calendar', () => {
   const reply =
     'Both are in.\n```maxelle-plan\n[{"kind":"event","title":"Dentist","date":"2026-01-16","time":"09:00","remindMinutes":60},{"kind":"task","title":"Send Ola the photos","date":"2026-01-14"}]\n```';
   const { workspace, missed } = keepReply(first.workspace, first.roomId, 'maxelle', reply, now);
-  assert.equal(missed, false);
+  assert.equal(missed, undefined);
   assert.equal(workspace.events[0]?.title, 'Dentist');
   assert.equal(workspace.tasks[0]?.title, 'Send Ola the photos');
   const message = workspace.rooms[0]!.messages.at(-1)!;
@@ -78,4 +78,52 @@ test('looking around stays on the phone, and its block is kept apart from the wo
   const message = workspace.rooms[0]!.messages.at(-1)!;
   assert.equal(message.text, 'Let me look around you.');
   assert.deepEqual(message.nearby, { query: 'cafe' });
+});
+
+const daily = () =>
+  'Every morning at eight.\n```maxelle-automation\n{"title":"News","instruction":"List the top stories","days":[1,2,3,4,5],"time":"08:00","web":true}\n```';
+
+test('an automation asked for on the phone is added and waits for a computer', () => {
+  const first = say(createWorkspace(), '', 'Send me the news every weekday at eight');
+  const { system } = replyContext(
+    first.workspace,
+    first.workspace.rooms[0]!,
+    first.workspace.agents[0]!,
+    now,
+    undefined,
+    true,
+  );
+  assert.match(system, /maxelle-automation/);
+  const { workspace, missed } = keepReply(first.workspace, first.roomId, 'maxelle', daily(), now);
+  assert.equal(missed, undefined);
+  const [added] = workspace.automations!;
+  assert.equal(added?.title, 'News');
+  assert.equal(added?.agentId, 'maxelle');
+  assert.equal(added?.web, true);
+  assert.equal(added?.runsOn, undefined);
+  const message = workspace.rooms[0]!.messages.at(-1)!;
+  assert.equal(message.text, 'Every morning at eight.');
+  assert.deepEqual([message.automation?.state, message.automation?.id], ['added', added?.id]);
+  parseWorkspace(JSON.parse(JSON.stringify(workspace)));
+});
+
+test('an automation waits for a tap when a team or another chat had a part in it', () => {
+  const first = say(createWorkspace(), '', 'News every day');
+  const keep = (read?: Parameters<typeof keepReply>[5], teaming = false) =>
+    keepReply(first.workspace, first.roomId, 'maxelle', daily(), now, read, teaming).workspace;
+  const other = { chats: [{ roomId: 'other', title: 'Other' }] } as unknown as Parameters<
+    typeof keepReply
+  >[5];
+  for (const workspace of [keep(other), keep(undefined, true)]) {
+    assert.equal(workspace.automations?.length ?? 0, 0);
+    assert.equal(workspace.rooms[0]!.messages.at(-1)!.automation?.state, 'proposed');
+  }
+});
+
+test('a broken automation is reported instead of confirmed in silence', () => {
+  const first = say(createWorkspace(), '', 'News every day');
+  const reply = daily().replace('08:00', 'later');
+  const kept = keepReply(first.workspace, first.roomId, 'maxelle', reply, now);
+  assert.equal(kept.missed, 'automation');
+  assert.equal(kept.workspace.automations?.length ?? 0, 0);
 });

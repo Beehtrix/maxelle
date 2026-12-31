@@ -8,7 +8,9 @@ import {
   createWorkspace,
   extractPlan,
   parseWorkspace,
+  planDates,
   planInstruction,
+  planStands,
   proposePlan,
   undoPlan,
 } from './index.js';
@@ -100,4 +102,42 @@ test('the instruction names the days, so relative dates resolve', () => {
   const text = planInstruction(now);
   assert.match(text, /Tuesday 2026-12-22, 09:00/);
   assert.match(text, /Wednesday 2026-12-23/);
+});
+
+const training = {
+  kind: 'event',
+  title: 'Training',
+  date: '2026-12-22',
+  time: '18:00',
+  end: '19:00',
+  remindMinutes: 30,
+  repeat: { days: [1, 3, 5] },
+};
+
+test('an event on several days of every week fills twelve weeks, and Undo takes all of it', () => {
+  const { items } = extractPlan(reply([training]));
+  // Named on a Tuesday, so it starts on the next chosen day.
+  assert.equal(items[0]?.date, '2026-12-23');
+  const state = acceptPlan(chat(items), 'room', 'm', now);
+  assert.equal(state.events.length, 36);
+  assert.deepEqual(
+    state.events.slice(0, 4).map(({ date }) => date),
+    ['2026-12-23', '2026-12-25', '2026-12-28', '2026-12-30'],
+  );
+  assert.equal(state.events[1]!.reminderAt, new Date('2026-12-25T17:30').toISOString());
+  const plan = state.rooms[0].messages[0].plan!;
+  assert.equal(plan.refs.length, 1);
+  assert.deepEqual(parseWorkspace(structuredClone(state)), state);
+  const less = { ...state, events: state.events.slice(1) };
+  assert.ok(planStands(less, plan));
+  assert.equal(undoPlan(less, 'room', 'm').events.length, 0);
+});
+
+test('a series ends on the day that was named, and a senseless one is refused', () => {
+  const until = (value: unknown) =>
+    extractPlan(reply([{ ...training, repeat: { days: [1, 3, 5], until: value } }])).items[0];
+  assert.equal(planDates(until('2027-01-01')!).at(-1), '2027-01-01');
+  assert.equal(planDates(until('2028-01-01')!).length, 36);
+  for (const repeat of [{ days: [] }, { days: [7] }, 'weekly', { days: [1], until: '2026-12-01' }])
+    assert.equal(extractPlan(reply([{ ...training, repeat }])).invalid, true);
 });

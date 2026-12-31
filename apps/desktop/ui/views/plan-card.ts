@@ -1,6 +1,7 @@
-import type { Message, PlanItem, Workspace } from '@maxelle/core';
+import { planStands, type Message, type PlanItem, type Workspace } from '@maxelle/core';
 import { icon } from '@maxelle/design-system';
 import { action as btn, dateKey, escapeText as e, prettyDate } from '../view-helpers.js';
+import { daysText } from './automations.js';
 
 function when(item: PlanItem): string {
   if (!item.date) return 'No date';
@@ -12,7 +13,12 @@ function when(item: PlanItem): string {
       : item.date === dateKey(tomorrow)
         ? 'Tomorrow'
         : prettyDate(item.date, { weekday: 'short', month: 'short', day: 'numeric' });
-  return [day, item.time && item.end ? `${item.time} to ${item.end}` : item.time]
+  const { repeat } = item;
+  return [
+    repeat ? daysText(repeat.days) : day,
+    item.time && item.end ? `${item.time} to ${item.end}` : item.time,
+    repeat ? 'until ' + prettyDate(repeat.until, { month: 'short', day: 'numeric' }) : '',
+  ]
     .filter(Boolean)
     .join(', ');
 }
@@ -21,10 +27,7 @@ function when(item: PlanItem): string {
 export function planCard(state: Workspace, message: Message): string {
   const { plan } = message;
   if (!plan?.items.length || plan.state === 'undone') return '';
-  const exists = plan.refs.some(({ kind, id }) =>
-    (kind === 'task' ? state.tasks : state.events).some((record) => record.id === id),
-  );
-  if (plan.state === 'added' && !exists) return '';
+  if (plan.state === 'added' && !planStands(state, plan)) return '';
   const rows = plan.items
     .map(
       (item) =>

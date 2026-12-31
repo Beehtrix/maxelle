@@ -1,6 +1,8 @@
 import {
+  acceptPlan,
   cloudCan,
   markRoomRead,
+  planStands,
   undoPlan,
   type Message,
   type Room,
@@ -30,8 +32,9 @@ import {
 } from '../../services/context';
 import type { Picked } from '../../logic/attachments';
 import { waitingOff } from '../../logic/presence';
-import { dayLabel } from '../../logic/views';
+import { dayLabel, daysText } from '../../logic/views';
 import { ActCard, ControlCard, QuestionCard } from '../../ui/act-card';
+import { AutomationCard } from '../../ui/automation-card';
 import { Attached } from '../../ui/attached';
 import { ChatMenu, type ChatPage } from '../../ui/chat-menu';
 import { Composer } from '../../ui/composer';
@@ -420,10 +423,15 @@ function Bubble({
       {message.provider?.state === 'asked' ? (
         <T kind="small">Open this chat on your computer to add {message.provider.name}.</T>
       ) : null}
-      {plan && plan.state !== 'proposed' ? (
+      {message.automation ? <AutomationCard roomId={roomId} message={message} /> : null}
+      {plan?.items.length ? (
         <Card>
           <T kind="label" accessibilityRole="header">
-            {plan.state === 'added' ? 'Added to your plan' : 'Removed from your plan'}
+            {plan.state === 'added'
+              ? 'Added to your plan'
+              : plan.state === 'proposed'
+                ? 'Add this to your plan?'
+                : 'Removed from your plan'}
           </T>
           {plan.items.map((item, index) => (
             <View key={index}>
@@ -436,18 +444,29 @@ function Bubble({
                   <T kind="item">{item.title}</T>
                   {item.date ? (
                     <T kind="small">
-                      {dayLabel(item.date, now)}
-                      {item.time ? ', ' + item.time : ''}
+                      {[
+                        item.repeat ? daysText(item.repeat.days) : dayLabel(item.date, now),
+                        item.time,
+                        item.repeat ? 'until ' + dayLabel(item.repeat.until, now) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </T>
                   ) : null}
                 </View>
               </View>
             </View>
           ))}
-          {plan.state === 'added' &&
-          plan.refs.some(({ id }) =>
-            [...workspace.tasks, ...workspace.events].some((record) => record.id === id),
-          ) ? (
+          {plan.state === 'proposed' ? (
+            <Button
+              label="Add"
+              style={{ alignSelf: 'flex-end' }}
+              onPress={() =>
+                void store.update((next) => acceptPlan(next, roomId, message.id, new Date()))
+              }
+            />
+          ) : null}
+          {plan.state === 'added' && planStands(workspace, plan) ? (
             <Button
               label="Undo"
               kind="ghost"
