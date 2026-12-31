@@ -52,12 +52,16 @@ const loginLimit = 10 * 60_000;
 const requestLimit = 15_000;
 const signedOut: AccountStatus = { state: 'signed-out', label: '', error: '' };
 const failed = 'Sign-in did not finish. Try again.';
-/** Anthropic does not let other apps run on Claude plans without its approval. */
-export const claudePlanOpen: boolean = false;
+/**
+ * Anthropic approved the use of a Claude plan through the Claude Code the person installed and
+ * signed in to, unmodified and on their own computer. Not for Maxelle's own sign-in, a phone or
+ * the cloud.
+ */
+export const claudePlanOpen: boolean = true;
 const programNames = { 'codex-sdk': 'codex', 'claude-sdk': 'claude' } as const;
 export const programSignedOut = {
   'codex-sdk': 'Sign in to Codex on this computer, then try again.',
-  'claude-sdk': 'Sign in to Claude Code with an API account on this computer, then try again.',
+  'claude-sdk': 'Sign in to Claude Code on this computer, then try again.',
 };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -363,11 +367,12 @@ export function createAccounts(
       return signedOut;
     }
     if (!isRecord(status) || status.loggedIn !== true) return signedOut;
-    // Anthropic does not let other apps run on Claude Free, Pro, Max or Ultra plans.
+    // A plan is used only through the person's own Claude Code.
     if (status.authMethod === 'claude.ai')
       return {
         ...signedOut,
-        error: 'Claude plans cannot be used in other apps. Sign in with Claude Console.',
+        error:
+          'To use a Claude plan, install Claude Code on this computer and sign in there. Here you can sign in with Claude Console.',
       };
     return { state: 'signed-in', label: 'Claude Console', error: '' };
   }

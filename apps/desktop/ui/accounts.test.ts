@@ -139,7 +139,7 @@ test('cards come first, the local model is a quiet step aside, previews say why'
     cards,
     /ChatGPT[\s\S]*Claude[\s\S]*OpenAI API key[\s\S]*Use a model on this computer/,
   );
-  assert.match(cards, /Claude Pro and Max plans cannot be used in other apps\./);
+  assert.match(cards, /Uses your Claude plan through Claude Code on this computer/);
   assert.match(cards, /Signing in needs the desktop app\./);
   assert.doesNotMatch(cards, /aria-pressed="true"/);
   assert.match(modelChooser({ ...draft, local: true }, state), /Back to accounts/);

@@ -31,7 +31,7 @@ test('with nothing connected the section lists what can be added', () => {
     state({ models: new Map([['ollama', { state: 'failed', error: 'x' }]]) }),
   );
   assert.match(html, /ChatGPT[\s\S]*Claude[\s\S]*OpenAI API key[\s\S]*On this computer/);
-  assert.match(html, /Claude Pro and Max plans cannot be used in other apps\./);
+  assert.match(html, /Uses your Claude plan through Claude Code on this computer/);
   assert.doesNotMatch(html, /panel-default|role="alert"/);
   assert.match(providersView(local, state({ statuses: undefined })), /Checking sign-in…/);
 });
@@ -147,7 +147,7 @@ test('a program found on this computer takes one click, and is only stopped bein
   const found = { ...out, program: 'found' } as const;
   const offered = state({ statuses: { 'codex-sdk': found, 'claude-sdk': out } });
   assert.match(addList(offered), /data-action="account-use"[^>]*>.*Use Codex on this computer/);
-  assert.doesNotMatch(addList(offered), /Claude Code/);
+  assert.doesNotMatch(addList(offered), /Use Claude Code on this computer/);
   const chooser = modelChooser(
     { provider: '', model: '', local: false, custom: false },
     { ...offered, maxelle: true },

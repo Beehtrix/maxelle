@@ -2,14 +2,14 @@
 
 [Back to the README](../README.md)
 
-| Provider                | Setup                                                                                                                                                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Plan quota**          | Included in Premium and Ultimate. Nothing to set up: sign in to your Maxelle account. Automatic uses a fast model and moves hard work to a stronger one. When the month's quota runs out, credits you bought are used.         |
-| **ChatGPT** (Codex SDK) | Sign in on OpenAI's page. Uses your ChatGPT plan.                                                                                                                                                                              |
-| **Claude** (Agent SDK)  | Sign in on the Claude Console page. Billed as API usage. Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance) other apps to run on Claude Pro or Max plans, so Maxelle refuses that kind of login. |
-| **OpenAI API**          | Save your key in Settings. It goes to the system credential store.                                                                                                                                                             |
-| **Google Gemini**       | Save your key from Google AI Studio in Settings. It goes to the system credential store. A Google AI Pro or Ultra plan cannot be used.                                                                                         |
-| **Ollama**              | Start Ollama and download a model, for example `ollama pull llama3.2`. Only models stored on your computer are accepted.                                                                                                       |
+| Provider                | Setup                                                                                                                                                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Plan quota**          | Included in Premium and Ultimate. Nothing to set up: sign in to your Maxelle account. Automatic uses a fast model and moves hard work to a stronger one. When the month's quota runs out, credits you bought are used.                                         |
+| **ChatGPT** (Codex SDK) | Sign in on OpenAI's page. Uses your ChatGPT plan.                                                                                                                                                                                                              |
+| **Claude** (Agent SDK)  | If Claude Code is installed and signed in on this computer, one click uses it, with your Claude plan or your API account. A plan answers only at the computer, not for your phone or in the cloud. Or sign in on the Claude Console page, billed as API usage. |
+| **OpenAI API**          | Save your key in Settings. It goes to the system credential store.                                                                                                                                                                                             |
+| **Google Gemini**       | Save your key from Google AI Studio in Settings. It goes to the system credential store. A Google AI Pro or Ultra plan cannot be used.                                                                                                                         |
+| **Ollama**              | Start Ollama and download a model, for example `ollama pull llama3.2`. Only models stored on your computer are accepted.                                                                                                                                       |
 
 You can add any other provider too, see below.
 

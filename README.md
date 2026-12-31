@@ -77,7 +77,7 @@ Installers come with every [release](https://github.com/WebEferen/maxelle/releas
 | **iPhone and Android** | Works from source, not in the stores yet                    | See [Run the phone app](CONTRIBUTING.md#run-the-phone-app) |
 
 1. **Install it.** On a Mac, open the file and drag Maxelle to Applications. On Windows, run the installer. On Linux, open the package.
-2. **Choose who answers.** Sign in with ChatGPT or the Claude Console, paste an OpenAI or Gemini key, use the models of your Maxelle plan, or use a free model on your own computer with [Ollama](https://ollama.com).
+2. **Choose who answers.** Sign in with ChatGPT or the Claude Console, use the Claude plan of the Claude Code on your computer, paste an OpenAI or Gemini key, use the models of your Maxelle plan, or use a free model on your own computer with [Ollama](https://ollama.com).
 3. **Say something.** _“Dentist on Friday at nine, and I still owe Ola the photos.”_ One lands in your calendar, the other on your list.
 
 Everything else is optional. You can turn on learning, connections and control of your apps later, one by one. When you ask for something that needs a permission, Maxelle asks for it right there in the chat and goes on once you agree. The Mac and Windows apps tell you about a new version and install it when you agree.
@@ -92,7 +92,7 @@ Everything else is optional. You can turn on learning, connections and control o
 
 ## Use the model you like
 
-The models included in Premium and Ultimate, ChatGPT with your own plan, Claude through the Claude Console, an OpenAI or Gemini key, or a free model on your own computer with [Ollama](https://ollama.com). Ask Maxelle to add another one, such as Groq, OpenRouter or your LM Studio, and she prepares it for you. Each agent can have a different one. [How to set up each of them](docs/models.md).
+The models included in Premium and Ultimate, ChatGPT with your own plan, Claude with your own plan through the Claude Code on your computer or through the Claude Console, an OpenAI or Gemini key, or a free model on your own computer with [Ollama](https://ollama.com). Ask Maxelle to add another one, such as Groq, OpenRouter or your LM Studio, and she prepares it for you. Each agent can have a different one. [How to set up each of them](docs/models.md).
 
 ## Plans
 

@@ -200,7 +200,7 @@ async function withPrograms(t: TestContext) {
       },
     },
   };
-  const accounts = createAccounts(join(root, 'accounts'), host);
+  const accounts = createAccounts(join(root, 'accounts'), host, false);
   t.after(async () => {
     accounts.close();
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -235,10 +235,10 @@ test('a signed-in program is offered, used after a click and only forgotten', as
   assert.deepEqual(await readdir(join(root, 'accounts', 'codex')), []);
 });
 
-test('Claude Code on a plan is never offered, and is asked again before every turn', async (t) => {
+test('with the switch off, Claude Code on a plan is never offered, and is asked again before every turn', async (t) => {
   const { accounts, signedIn, asked } = await withPrograms(t);
   assert.equal((await accounts.statuses())['claude-sdk'].program, undefined);
-  await assert.rejects(accounts.use('claude-sdk'), /API account/);
+  await assert.rejects(accounts.use('claude-sdk'), /Sign in to Claude Code/);
 
   signedIn.claude.billed = true;
   await accounts.use('claude-sdk');
@@ -247,7 +247,7 @@ test('Claude Code on a plan is never offered, and is asked again before every tu
   assert.deepEqual(asked, ['claude fresh']);
   // Signed in to a plan since.
   signedIn.claude.billed = false;
-  await assert.rejects(accounts.program('claude-sdk'), /API account/);
+  await assert.rejects(accounts.program('claude-sdk'), /Sign in to Claude Code/);
 });
 
 // The person's own Claude Code: how it is signed in is read from a file the test changes.
@@ -276,24 +276,28 @@ if (process.argv[2] === 'auth')
 }
 const posix = process.platform !== 'win32';
 
-test('a Claude plan stays shut, also for a choice saved before', { skip: !posix }, async (t) => {
-  assert.equal(claudePlanOpen, false);
-  const { accounts, status, signIn, root } = await claudeCode(t);
-  assert.equal((await status()).program, undefined, 'No button.');
-  await assert.rejects(accounts.use('claude-sdk'), /API account/);
-  assert.equal(await accounts.program('claude-sdk'), undefined);
+test(
+  'with the switch off, a Claude plan stays shut, also for a choice saved before',
+  { skip: !posix },
+  async (t) => {
+    const { accounts, status, signIn, root } = await claudeCode(t, false);
+    assert.equal((await status()).program, undefined, 'No button.');
+    await assert.rejects(accounts.use('claude-sdk'), /Sign in to Claude Code/);
+    assert.equal(await accounts.program('claude-sdk'), undefined);
 
-  await mkdir(join(root, 'accounts'), { recursive: true });
-  await writeFile(join(root, 'accounts', 'claude-sdk-local'), '');
-  await assert.rejects(accounts.program('claude-sdk'), /API account/);
-  assert.equal((await status()).state, 'signed-out');
-  // A key of the API account needs no switch.
-  await signIn('api_key');
-  assert.ok(await accounts.program('claude-sdk'));
-});
+    await mkdir(join(root, 'accounts'), { recursive: true });
+    await writeFile(join(root, 'accounts', 'claude-sdk-local'), '');
+    await assert.rejects(accounts.program('claude-sdk'), /Sign in to Claude Code/);
+    assert.equal((await status()).state, 'signed-out');
+    // A key of the API account needs no switch.
+    await signIn('api_key');
+    assert.ok(await accounts.program('claude-sdk'));
+  },
+);
 
 test('with the switch on, a Claude plan takes one click', { skip: !posix }, async (t) => {
-  const { accounts, status, signIn } = await claudeCode(t, true);
+  assert.equal(claudePlanOpen, true);
+  const { accounts, status, signIn } = await claudeCode(t);
   assert.deepEqual(await status(), {
     state: 'signed-out',
     label: 'Claude plan',

@@ -49,7 +49,7 @@ const cards = [
   ['codex-sdk', 'Uses your ChatGPT plan.'],
   [
     'claude-sdk',
-    'Billed to your Anthropic API account. Claude Pro and Max plans cannot be used in other apps.',
+    'Uses your Claude plan through Claude Code on this computer, or an Anthropic API account.',
   ],
   ['openai', 'Pay as you go with a key from your OpenAI account.'],
   ['gemini', 'Pay as you go with a Gemini API key from Google AI Studio.'],

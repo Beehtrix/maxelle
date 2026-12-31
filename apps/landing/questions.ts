@@ -18,7 +18,7 @@ export const questions: readonly Question[] = [
   {
     ask: 'Which AI models can I use?',
     answer:
-      'You can sign in with ChatGPT or the Claude Console, use your own OpenAI or Google Gemini API key, or run a local model with Ollama. Ask Maxelle to add another provider, such as Groq, OpenRouter or LM Studio, or to download a local model, and confirm it on a card. Each agent can have its own model, and you can change it at any time.',
+      'You can sign in with ChatGPT or the Claude Console, use your Claude plan through Claude Code on your computer, use your own OpenAI or Google Gemini API key, or run a local model with Ollama. Ask Maxelle to add another provider, such as Groq, OpenRouter or LM Studio, or to download a local model, and confirm it on a card. Each agent can have its own model, and you can change it at any time.',
   },
   {
     ask: 'Can it act without asking me?',
