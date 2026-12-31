@@ -5,16 +5,16 @@ import { access, copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const releases = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/';
 const models = {
   hear: {
-    release: 'asr-models',
+    // Our own copy, because the archive of sherpa-onnx was replaced under the same name.
+    release: 'https://github.com/WebEferen/maxelle/releases/download/speech-models-1/',
     name: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-redux-int8',
-    sha256: '6f76c0ff70de59cc4f23fa046a7449e6d7448ac6473496e923b2a65afe4dba32',
+    sha256: 'c5ca8c423c11f444c13db6457694c2cabc318a746924a120fb4cb4d9140194b0',
     files: ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
   },
   say: {
-    release: 'tts-models',
+    release: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/',
     name: 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11',
     sha256: '82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427',
     files: [
@@ -53,7 +53,7 @@ export async function stageVoiceModels(target: string): Promise<void> {
       await rm(work, { recursive: true, force: true });
       await mkdir(work);
       await fetchArchive(
-        `${releases}${model.release}/${model.name}.tar.bz2`,
+        `${model.release}${model.name}.tar.bz2`,
         model.sha256,
         join(work, 'model.tar.bz2'),
       );

@@ -53,7 +53,7 @@ jobs:
         run: |
           go=true
           if [ "$SECOND_TRY" = true ]; then
-            last=$(gh release list --exclude-drafts --limit 1 --json publishedAt --jq '.[0].publishedAt // ""')
+            last=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json publishedAt --jq '.[0].publishedAt // ""')
             if [[ "$last" > "$(date -u -d '2 days ago' +%FT%TZ)" ]]; then
               echo "::notice::This week already has a release."
               go=false
