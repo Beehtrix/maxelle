@@ -32,7 +32,8 @@ export default function Chats() {
   const chosen = workspace.rooms.find((room) => room.id === menu?.id);
   const start = () => router.push({ pathname: '/chat/[id]', params: { id: 'new' } });
   const services = useServices();
-  const { foldedGroups } = usePhone();
+  const { foldedGroups, chatsByGroup } = usePhone();
+  const hasGroups = !!workspace.roomGroups?.length;
   const sections = chatSections(workspace);
   const [groupMenu, setGroupMenu] = useState<{
     id: string;
@@ -40,10 +41,11 @@ export default function Chats() {
     origin?: Origin | undefined;
   }>();
   const named = workspace.roomGroups?.find((group) => group.id === groupMenu?.id);
-  const list = (shown: ChatRow[]) =>
+  const list = (shown: ChatRow[], namesGroup = false) =>
     shown.map((row, index) => {
       const agent = workspace.agents.find((entry) => entry.id === row.agentId);
       const room = workspace.rooms.find((entry) => entry.id === row.id)!;
+      const group = workspace.roomGroups?.find((entry) => entry.id === row.groupId)?.name;
       const marks = [room.pinned ? 'Pinned' : '', room.muted ? 'Muted' : ''].filter(Boolean);
       return (
         <View key={row.id}>
@@ -52,6 +54,7 @@ export default function Chats() {
             accessibilityRole="button"
             accessibilityLabel={[
               row.title,
+              namesGroup && group ? group : '',
               ...marks,
               row.unread ? 'unread' : '',
               listTime(row.at, now),
@@ -76,7 +79,7 @@ export default function Chats() {
                 {row.title}
               </T>
               <T kind="note" numberOfLines={1}>
-                {row.preview}
+                {(namesGroup && group ? group + ' · ' : '') + row.preview}
               </T>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 7 }}>
@@ -110,8 +113,29 @@ export default function Chats() {
       {workspace.rooms.length && !rows.length ? (
         <Empty title="Nothing found" text="Try another word." />
       ) : null}
-      {search.trim() ? (
-        <View>{list(rows)}</View>
+      {hasGroups && !search.trim() ? (
+        <View role="radiogroup" accessibilityLabel="Order of conversations" style={styles.orders}>
+          {[false, true].map((grouped) => {
+            const on = grouped === chatsByGroup;
+            return (
+              <Pressable
+                key={String(grouped)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                aria-checked={on}
+                onPress={() => void services.setChatsByGroup(grouped).catch(() => {})}
+                style={({ pressed }) => [styles.order, pressed && { opacity: 0.7 }]}
+              >
+                <T kind="label" style={{ color: on ? colors.ink : colors.dim }}>
+                  {grouped ? 'By group' : 'Newest first'}
+                </T>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {search.trim() || !chatsByGroup || !hasGroups ? (
+        <View>{list(rows, true)}</View>
       ) : (
         <View>
           {list(sections.pinned)}
@@ -189,6 +213,8 @@ export default function Chats() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 11, minHeight: 70 },
   group: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: target },
+  orders: { flexDirection: 'row', gap: 18 },
+  order: { minHeight: target, justifyContent: 'center' },
   opened: { transform: [{ rotate: '90deg' }] },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.ink },
 });

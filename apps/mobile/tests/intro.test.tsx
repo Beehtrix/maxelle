@@ -361,6 +361,7 @@ describe('first steps on Home', () => {
       notifyWaiting: false,
       followWork: true,
       foldedGroups: [],
+      chatsByGroup: false,
     });
   });
 });

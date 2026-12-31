@@ -27,11 +27,40 @@ test('pinned conversations come first, once, also when they belong to a group', 
   let state = core.createRoomGroup(rooms(3), { id: 'g', name: 'Trips' });
   state = core.moveRoom(state, 'r1', 'g');
   state = core.setRoomPinned(state, 'r1', true);
-  const html = roomList(state);
+  const html = roomList(state, new Set(), '', part, true);
   assert.equal(count(html, 'class="log-entry" data-action="room" data-id="r1"'), 1);
   assert.ok(html.indexOf('>Pinned<') < html.indexOf('data-id="r1"'));
   assert.ok(html.indexOf('data-id="r1"') < html.indexOf('data-group-id="g"'));
   assert.match(html, /The conversations of this group are pinned/);
+});
+
+test('the newest conversation is on top, or lifts its group when they stand by group', () => {
+  let state = rooms(4);
+  for (const [group, room] of [
+    ['quiet', 'r0'],
+    ['busy', 'r1'],
+  ] as const)
+    state = core.moveRoom(core.createRoomGroup(state, { id: group, name: group }), room, group);
+  const say = (id: string, day: number) =>
+    (state = core.addMessage(state, id, {
+      role: 'user',
+      text: 'Hi',
+      createdAt: new Date(2030, 0, day),
+    }));
+  say('r2', 1);
+  say('r1', 2);
+  const order = (html: string, name: string) =>
+    [...html.matchAll(new RegExp(name + '="([a-z0-9]+)"', 'g'))].map(([, id]) => id);
+  const chats = (html: string) => order(html, 'data-action="room" data-id');
+  const newest = roomList(state);
+  assert.deepEqual(chats(newest).slice(0, 2), ['r1', 'r2']);
+  assert.equal(chats(newest).length, 4);
+  assert.match(newest, /busy · /);
+  assert.doesNotMatch(newest, /data-group-id/);
+  const groups = () => order(roomList(state, new Set(), '', part, true), 'data-group-id');
+  assert.deepEqual(groups(), ['busy', 'quiet']);
+  say('r0', 3);
+  assert.deepEqual(groups(), ['quiet', 'busy']);
 });
 
 test('a conversation opens at its end, and new messages never move where it starts', () => {

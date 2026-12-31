@@ -83,17 +83,15 @@ export function chatRows(workspace: Workspace, search = ''): ChatRow[] {
     });
 }
 
-/** The order of the desktop: pinned, then each group, then the rest. */
+/** Pinned, then the group with the newest chat first, then the rest. The same as on the desktop. */
 export function chatSections(workspace: Workspace) {
   const rows = chatRows(workspace);
   const loose = rows.filter((row) => !row.pinned);
   return {
     pinned: rows.filter((row) => row.pinned),
-    groups: (workspace.roomGroups ?? []).map(({ id, name }) => ({
-      id,
-      name,
-      rows: loose.filter((row) => row.groupId === id),
-    })),
+    groups: (workspace.roomGroups ?? [])
+      .map(({ id, name }) => ({ id, name, rows: loose.filter((row) => row.groupId === id) }))
+      .sort((a, b) => (b.rows[0]?.at ?? '').localeCompare(a.rows[0]?.at ?? '')),
     rest: loose.filter((row) => !row.groupId),
   };
 }

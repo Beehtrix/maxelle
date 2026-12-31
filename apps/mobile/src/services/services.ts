@@ -159,6 +159,8 @@ export interface PhoneState {
   followWork: boolean;
   /** Groups of conversations closed on this phone. */
   foldedGroups: string[];
+  /** Conversations stand in their groups, instead of the newest first. */
+  chatsByGroup: boolean;
 }
 
 /** Keys of model providers that earlier versions kept on the phone. */
@@ -255,6 +257,7 @@ export function createServices(platform: Platform) {
     notifyWaiting: false,
     followWork: true,
     foldedGroups: [],
+    chatsByGroup: false,
   };
   const glance = createGlanceKeeper({
     glance: platform.glance,
@@ -280,6 +283,7 @@ export function createServices(platform: Platform) {
       notifyWaiting,
       followWork,
       foldedGroups,
+      chatsByGroup,
     } = { ...state, ...patch };
     return platform.storage.write({
       [prefsKey]: JSON.stringify({
@@ -291,6 +295,7 @@ export function createServices(platform: Platform) {
         notifyWaiting,
         followWork,
         foldedGroups,
+        chatsByGroup,
       }),
     });
   };
@@ -719,6 +724,7 @@ export function createServices(platform: Platform) {
       notifyWaiting: prefs.notifyWaiting === true,
       followWork: prefs.followWork !== false,
       foldedGroups: Array.isArray(prefs.foldedGroups) ? prefs.foldedGroups : [],
+      chatsByGroup: prefs.chatsByGroup === true,
       approvers: (await approvals().catch(() => [])).map(({ computer }) => computer),
     });
     // Someone who already uses the app never gets the introduction, also after deleting everything.
@@ -965,6 +971,10 @@ export function createServices(platform: Platform) {
         : [...foldedGroups, id];
       publish({ foldedGroups: next });
       await savePrefs({ foldedGroups: next });
+    },
+    async setChatsByGroup(chatsByGroup: boolean): Promise<void> {
+      publish({ chatsByGroup });
+      await savePrefs({ chatsByGroup });
     },
     async setFollowWork(followWork: boolean): Promise<void> {
       await savePrefs({ followWork });

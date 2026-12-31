@@ -23,6 +23,7 @@ function grouped(): Workspace {
     role: 'assistant',
     agentId: 'maxelle',
     text: 'Booked.',
+    createdAt: new Date(Date.now() + 60_000),
   });
   state = createRoomGroup(state, { id: 'w', name: 'Work' });
   state = createRoomGroup(state, { id: 'e', name: 'Empty' });
@@ -38,8 +39,9 @@ const hold = async (name: string | RegExp) => {
   await fireEvent(screen.getByRole('button', { name }), 'longPress');
   await settle();
 };
-const app = async () => {
+const app = async (byGroup = true) => {
   const phone = fakePlatform({ workspace: grouped() });
+  phone.stored.set('prefs', JSON.stringify({ chatsByGroup: byGroup }));
   await open(phone.services, '/chats');
   return { ...phone, state: () => phone.services.store.view.workspace };
 };
@@ -48,6 +50,16 @@ const shown = () =>
     .getAllByRole('button')
     .map((node) => String(node.props.accessibilityLabel).split(',')[0])
     .filter((name) => ['Offer', 'Flights', 'Garden', 'Work', 'Empty'].includes(name!));
+
+test('the newest conversation is on top until the person chooses groups', async () => {
+  const phone = await app(false);
+  expect(shown()).toEqual(['Garden', 'Flights', 'Offer']);
+  expect(screen.getByRole('button', { name: /^Flights, Work, / })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'By group' }));
+  await settle();
+  expect(shown()).toEqual(['Garden', 'Work', 'Flights', 'Empty', 'Offer']);
+  expect(JSON.parse(phone.stored.get('prefs')!).chatsByGroup).toBe(true);
+});
 
 test('shows pinned, then the groups, then the rest', async () => {
   await app();

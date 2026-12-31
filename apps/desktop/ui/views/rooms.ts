@@ -135,7 +135,8 @@ export function roomSummary(s: Workspace, room: Room): string {
   return (author ? author + ': ' : '') + text.slice(0, 240);
 }
 
-function roomRow(s: Workspace, room: Room) {
+function roomRow(s: Workspace, room: Room, namesGroup = false) {
+  const group = namesGroup && s.roomGroups?.find(({ id }) => id === room.groupId)?.name;
   const instant = latest(room);
   const unread = unreadCount(room);
   const sameDay = dateKey(new Date(instant)) === dateKey();
@@ -152,6 +153,7 @@ function roomRow(s: Workspace, room: Room) {
     e(room.title) +
     '</strong><span>' +
     (room.muted ? 'Muted · ' : '') +
+    (group ? e(group) + ' · ' : '') +
     e(roomSummary(s, room)) +
     '</span></span>' +
     '<span class="thread-meta"><time datetime="' +
@@ -238,6 +240,8 @@ export function roomList(
   collapsed: ReadonlySet<string> = new Set(),
   search = '',
   limit = part,
+  /** Otherwise all of them stand by day, the newest first. */
+  byGroup = false,
 ) {
   s = { ...s, rooms: listedRooms(s) };
   const searchable = s.rooms.length > searchAfter;
@@ -256,10 +260,16 @@ export function roomList(
   const top = take(rooms.filter((room) => room.pinned));
   const pinned = top.length
     ? '<section class="log-group"><h2>Pinned</h2>' +
-      top.map((room) => roomRow(s, room)).join('') +
+      top.map((room) => roomRow(s, room, true)).join('') +
       '</section>'
     : '';
-  const groups = s.roomGroups ?? [];
+  const newest = (id: string) => rooms.findIndex((room) => room.groupId === id && !room.pinned);
+  const place = (id: string) => (newest(id) < 0 ? Infinity : newest(id));
+  const groups = byGroup
+    ? (s.roomGroups ?? []).toSorted((a, b) =>
+        place(a.id) === place(b.id) ? 0 : place(a.id) - place(b.id),
+      )
+    : [];
   const grouped = groups
     .map((group) => {
       const members = rooms.filter((room) => room.groupId === group.id && !room.pinned);
@@ -270,7 +280,7 @@ export function roomList(
     })
     .join('');
   const days = new Map<string, Room[]>();
-  for (const room of take(rooms.filter((item) => !item.groupId && !item.pinned))) {
+  for (const room of take(rooms.filter((item) => !(byGroup && item.groupId) && !item.pinned))) {
     const key = dateKey(new Date(latest(room)));
     const day = days.get(key);
     if (day) day.push(room);
@@ -282,16 +292,18 @@ export function roomList(
       '<section class="log-group"><h2>' +
       e(dateGroup(key)) +
       '</h2>' +
-      records.map((room) => roomRow(s, room)).join('') +
+      records.map((room) => roomRow(s, room, true)).join('') +
       '</section>',
   ).join('');
   const lines =
     pinned +
     grouped +
     (ungrouped || (groups.length && !query)
-      ? '<div class="log-ungrouped" data-group-id="">' +
-        ungrouped +
-        '<p class="drop-hint">Drop here to remove from the group</p></div>'
+      ? groups.length
+        ? '<div class="log-ungrouped" data-group-id="">' +
+          ungrouped +
+          '<p class="drop-hint">Drop here to remove from the group</p></div>'
+        : ungrouped
       : '');
   const first = query
     ? empty('No conversations match.')
@@ -308,7 +320,12 @@ export function roomList(
           label: '',
           icon: icon('more'),
           attrs: { id: 'conversations-menu', 'aria-label': 'More options', title: 'More options' },
-          items: [{ label: 'New group', action: 'thread-new-group' }],
+          items: [
+            ...(s.roomGroups?.length
+              ? [{ label: byGroup ? 'Show newest first' : 'Show by group', action: 'thread-order' }]
+              : []),
+            { label: 'New group', action: 'thread-new-group' },
+          ],
         }) +
         '</div>',
     ) +

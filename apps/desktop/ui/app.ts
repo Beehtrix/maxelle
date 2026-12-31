@@ -216,6 +216,7 @@ import { createPainter } from './stable-render.js';
 import { agentArt, escapeText as e, action as btn, dateKey, prettyDate } from './view-helpers.js';
 import * as views from './views.js';
 import {
+  chatsByGroup,
   collapsedGroups,
   installThreads,
   threadAction,
@@ -2179,7 +2180,13 @@ function render(background = false) {
   const room = currentRoom();
   if (ui.page === 'room' && room) body = views.roomView(store.current, room, ui);
   else if (ui.page === 'chats')
-    body = views.roomList(store.current, collapsedGroups, ui.drafts.get('room-search'), ui.listed);
+    body = views.roomList(
+      store.current,
+      collapsedGroups,
+      ui.drafts.get('room-search'),
+      ui.listed,
+      chatsByGroup(),
+    );
   else if (ui.page === 'documents')
     body = documentsView(store.current, native ? (id) => shelf.look(id) : undefined, native, {
       query: ui.drafts.get('document-search') ?? '',

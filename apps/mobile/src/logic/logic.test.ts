@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addEvent,
+  addMessage,
   addTask,
   createRoom,
   createRoomGroup,
@@ -158,4 +159,26 @@ test('chats are pinned first, then by group, then the rest, and a move syncs', (
     ['g'],
   );
   assert.equal(gone.rooms.find((room) => room.id === 'c')?.groupId, undefined);
+});
+
+test('a new message lifts the group of its conversation', () => {
+  let state = createWorkspace();
+  for (const [id, group] of [
+    ['a', 'old'],
+    ['b', 'new'],
+  ] as const) {
+    state = createRoom(state, { id, title: id, agentIds: ['maxelle'] });
+    state = moveRoom(createRoomGroup(state, { id: group, name: group }), id, group);
+  }
+  const names = () => chatSections(state).groups.map(({ id }) => id);
+  const say = (room: string, day: number) =>
+    addMessage(state, room, { role: 'user', text: 'Hi', createdAt: new Date(2030, 0, day) });
+  state = say('b', 2);
+  assert.deepEqual(names(), ['new', 'old']);
+  state = say('a', 3);
+  assert.deepEqual(names(), ['old', 'new']);
+  assert.deepEqual(
+    chatRows(state).map(({ id }) => id),
+    ['a', 'b'],
+  );
 });

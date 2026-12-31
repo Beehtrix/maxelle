@@ -35,6 +35,9 @@ export interface ThreadContext {
 }
 
 export const collapsedGroups = new Set<string>();
+const orderKey = 'maxelle.chats-by-group';
+export const chatsByGroup = () => localStorage.getItem(orderKey) === 'true';
+const setChatsByGroup = (on: boolean) => localStorage.setItem(orderKey, String(on));
 
 const roomById = (state: Workspace, id: string) => state.rooms.find((room) => room.id === id);
 const roomsIn = (ctx: ThreadContext, groupId: string) =>
@@ -176,6 +179,11 @@ export async function threadAction(action: string, id: string, ctx: ThreadContex
         ),
       );
       break;
+    case 'thread-order':
+      setChatsByGroup(!chatsByGroup());
+      ctx.render();
+      focusElement('conversations-menu');
+      break;
     case 'thread-toggle-group':
       if (!collapsedGroups.delete(id)) collapsedGroups.add(id);
       ctx.render();
@@ -232,6 +240,8 @@ export async function threadSubmit(form: HTMLFormElement, ctx: ThreadContext) {
           ? core.renameRoomGroup(s, id, get('name'))
           : core.createRoomGroup(s, { id: core.newId(), name: get('name') }),
       );
+      // It is empty, so it shows only among the groups.
+      if (!id) setChatsByGroup(true);
       ctx.close();
       ctx.render();
       if (id) focusElement('thread-group-menu-' + id);
