@@ -519,7 +519,7 @@ async fn upload(clip: Arc<Clip>, key: String) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
-/// The languages of the bundled model, Parakeet Redux.
+/// The languages of the bundled model, Parakeet TDT 0.6B v3.
 pub(crate) fn bundled(language: &str) -> bool {
     let base = language.split(['-', '_']).next().unwrap_or_default();
     [

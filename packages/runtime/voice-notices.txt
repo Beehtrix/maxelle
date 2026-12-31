@@ -1,10 +1,10 @@
 Maxelle hears and speaks on this computer with the software and models below.
 
-Speech to text: Parakeet Redux 0.6B by Moondream, made from NVIDIA's
-parakeet-tdt-0.6b-v3, in the ONNX int8 form published by the sherpa-onnx project.
+Speech to text: parakeet-tdt-0.6b-v3 by NVIDIA, in the ONNX int8 form published by
+the sherpa-onnx project.
 Licensed under Creative Commons Attribution 4.0 International.
 https://creativecommons.org/licenses/by/4.0/
-Neither NVIDIA nor Moondream endorses Maxelle.
+NVIDIA does not endorse Maxelle.
 
 Text to speech: Supertonic 3 by Supertone Inc., in the ONNX int8 form published by
 the sherpa-onnx project. The model is licensed under the BigScience Open RAIL-M

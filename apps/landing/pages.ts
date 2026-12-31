@@ -183,7 +183,7 @@ export function pages({ name, email, address, numbers }: typeof operator): Page[
         ],
         [
           'The voice',
-          'Maxelle speaks with Supertonic 3 and understands speech with Parakeet Redux, both on your computer. Do not use the voice in ways that the [license of Supertonic 3](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) rules out, such as impersonating someone without their consent. The licenses come with the app.',
+          'Maxelle speaks with Supertonic 3 and understands speech with Parakeet TDT 0.6B v3, both on your computer. Do not use the voice in ways that the [license of Supertonic 3](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) rules out, such as impersonating someone without their consent. The licenses come with the app.',
         ],
         [
           'Paid plans and credits',

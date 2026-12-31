@@ -7,11 +7,16 @@ import { fileURLToPath } from 'node:url';
 
 const models = {
   hear: {
-    // Our own copy, because the archive of sherpa-onnx was replaced under the same name.
-    release: 'https://github.com/WebEferen/maxelle/releases/download/speech-models-1/',
-    name: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-redux-int8',
-    sha256: 'c5ca8c423c11f444c13db6457694c2cabc318a746924a120fb4cb4d9140194b0',
-    files: ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+    release: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/',
+    name: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
+    sha256: '45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d',
+    files: [
+      'encoder.int8.onnx',
+      'encoder.int8.weights',
+      'decoder.int8.onnx',
+      'joiner.int8.onnx',
+      'tokens.txt',
+    ],
   },
   say: {
     release: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/',
