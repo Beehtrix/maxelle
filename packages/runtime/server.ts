@@ -37,7 +37,8 @@ import { createVisits } from './visits.js';
 import { yielding } from '../control/cloud.js';
 import { browserHands, createTurns, screenHands } from '../control/hands.js';
 import { createWatch } from './watch.js';
-import { createAssist } from './assist.js';
+import { createAssist, longestReply } from './assist.js';
+import { quietLimit } from './quiet-limit.js';
 import { createAssistants } from './assistants.js';
 import { createCloudComputer } from './computer.js';
 import { maxelleAdapter } from './maxelle-models.js';
@@ -136,16 +137,23 @@ async function modelReply(
     typeof input.apiKey === 'string'
       ? input.apiKey
       : undefined;
+  const quiet = quietLimit(onSearch ? 170_000 : 90_000);
+  const heard =
+    <T>(tell: (value: T) => void) =>
+    (value: T) => {
+      quiet.heard();
+      tell(value);
+    };
   try {
     return await registry.reply(input, {
       ...(validKey === undefined ? {} : { apiKey: validKey }),
       ...(task ? { tools: task.tools } : {}),
-      ...(onText ? { onText } : {}),
-      ...(onSearch ? { onSearch } : {}),
-      ...(onThought ? { onThought } : {}),
+      ...(onText ? { onText: heard(onText) } : {}),
+      ...(onSearch ? { onSearch: heard(onSearch) } : {}),
+      ...(onThought ? { onThought: heard(onThought) } : {}),
       signal: AbortSignal.any([
         shutdown.signal,
-        task?.signal ?? AbortSignal.timeout(onSearch ? 170_000 : 90_000),
+        ...(task ? [task.signal] : [quiet.signal, AbortSignal.timeout(longestReply)]),
         ...(stop ? [stop] : []),
       ]),
     });
@@ -176,6 +184,8 @@ async function modelReply(
       503,
       'Could not get a reply. Check the provider, model, credentials and connection.',
     );
+  } finally {
+    quiet.end();
   }
 }
 

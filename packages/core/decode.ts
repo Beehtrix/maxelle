@@ -198,7 +198,12 @@ function control(value: unknown): MessageControl {
     return invalid('message.control.state');
   if (v.target !== 'browser' && v.target !== 'computer' && v.target !== 'cloud')
     return invalid('message.control.target');
-  return { state: v.state, target: v.target, task: required(v.task, 'message.control.task', 1000) };
+  return {
+    state: v.state,
+    target: v.target,
+    task: required(v.task, 'message.control.task', 1000),
+    ...(typeof v.then === 'string' && v.then ? { then: v.then.slice(0, 500) } : {}),
+  };
 }
 function learned(value: unknown): MessageMemory {
   const v = object(value, 'message.memory');

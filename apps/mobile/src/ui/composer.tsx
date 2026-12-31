@@ -279,6 +279,7 @@ export function Composer({
             setProblem(next.problem);
           }}
           onName={() => atEnd('#')}
+          {...(computer ? { onDocument: () => atEnd('!') } : {})}
           onTeam={() => write('Work on this as a team: ' + text)}
           onMention={(name) => atEnd(`@${name} `)}
         />

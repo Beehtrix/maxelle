@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setAgentModel } from '@maxelle/core';
 import { say } from './chat.js';
 import { maxelleSays, type ChatRequest } from '../../../../packages/sync/models.js';
+import { planStrength } from './provider.js';
 import { Replier, type ReplierOptions } from './replier.js';
 import { createNearby } from './nearby.js';
 import type { PlacesPlatform } from './places.js';
@@ -26,7 +27,10 @@ async function phone(
   await store.load();
   const replier = new Replier({
     store,
-    plan,
+    // The check of how hard the work is has its own test.
+    plan:
+      plan &&
+      (async (body, signal) => (routes(body) ? answer('{"work":"light"}') : plan(body, signal))),
     planReady: () => !!plan,
     allowed,
     handOver,
@@ -44,6 +48,8 @@ async function phone(
   const messages = () => store.view.workspace.rooms[0]!.messages;
   return { store, replier, roomId, answering, messages };
 }
+
+const routes = (body: ChatRequest) => !!body.system?.startsWith('You route requests');
 
 test('named agents answer one after another', async () => {
   const bodies: string[] = [];
@@ -137,7 +143,7 @@ test('the plan answers without a key, and says itself what went wrong', async ()
   });
   await replier.answer(roomId, answering);
   assert.equal(messages()[1]!.text, 'Good day.');
-  assert.equal(sent[0]!.model, 'auto');
+  assert.equal(sent[0]!.model, 'fast');
   assert.ok(sent[0]!.system);
   assert.equal(sent[0]!.thread.at(-1)!.role, 'user');
   assert.equal(
@@ -335,4 +341,13 @@ test('a team does not go on without the yes', async () => {
   await replier.goOn(roomId);
   assert.equal(sent, 1);
   assert.equal(replier.snapshot()[roomId]!.consent!.team, true);
+});
+
+test('Automatic takes the strong model for hard work, and the fast one when the check fails', async () => {
+  const said = [{ role: 'user' as const, content: 'Compare three offers' }];
+  const { signal } = new AbortController();
+  const strength = (reply: () => Response) => planStrength(said, async () => reply(), signal);
+  assert.equal(await strength(() => answer('{"work":"hard"}')), 'strong');
+  assert.equal(await strength(() => answer('{"work":"light"}')), 'fast');
+  assert.equal(await strength(() => Response.json({}, { status: 503 })), 'fast');
 });

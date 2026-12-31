@@ -2,6 +2,8 @@ import { dropOldViews } from '../providers/api.js';
 import { thinkingAloud, type ModelAdapter, type ModelMessage } from '../providers/registry.js';
 import {
   maxelleSays as says,
+  routeOf,
+  routeRequest,
   strengthOf,
   type ChatPart,
   type ChatRequest,
@@ -15,7 +17,7 @@ export interface ModelService {
 
 const maxRounds = 80;
 /** After this many failed steps in a row the stronger model has a try. */
-const mostFailures = 3;
+const mostFailures = 2;
 const handOver = {
   name: 'use_stronger_model',
   description:
@@ -67,8 +69,8 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<Record<
 }
 
 /**
- * Models of a Maxelle plan. The service holds the key and counts what is used. `auto` starts every
- * piece of work with the fast model, and moves to the strong one at most once.
+ * Models of a Maxelle plan. The service holds the key and counts what is used. `auto` asks how hard
+ * a piece of work is, and moves from the fast model to the strong one at most once.
  */
 export function maxelleAdapter(service: ModelService): ModelAdapter {
   return {
@@ -80,6 +82,33 @@ export function maxelleAdapter(service: ModelService): ModelAdapter {
       const chosen = strengthOf(model);
       if (!chosen) throw new Error('Invalid provider or model.');
       let strength: Strength = chosen === 'auto' ? (effort === 'high' ? 'strong' : 'fast') : chosen;
+      /** Small requests of the app itself have nobody watching and stay with the fast model. */
+      const judged = chosen === 'auto' && strength === 'fast' && !!(tools || onText);
+      const judge = async (): Promise<Strength> => {
+        const turns = thread.map(({ role, parts }) => ({
+          role,
+          text: parts.map((part) => part.text ?? '').join('\n'),
+        }));
+        const { system, text } = routeRequest(turns);
+        try {
+          const response = await service.models(
+            { model: 'fast', system, thread: [{ role: 'user', parts: [{ text }] }] },
+            signal,
+          );
+          if (!response.ok || !response.body) return 'fast';
+          let answer = '';
+          for await (const { part, error } of events(response.body)) {
+            if (error) return 'fast';
+            const { text = '', thought } = (part ?? {}) as ChatPart;
+            if (!thought) answer += text;
+          }
+          return routeOf(answer);
+        } catch {
+          // The request itself says what is wrong.
+          signal.throwIfAborted();
+          return 'fast';
+        }
+      };
       const round = async () => {
         const offered = [
           ...(tools?.list ?? []),
@@ -141,6 +170,7 @@ export function maxelleAdapter(service: ModelService): ModelAdapter {
         throw new Error(says.failed);
       };
       try {
+        if (judged) strength = await judge();
         let failures = 0;
         for (let step = 0; step < maxRounds; step++) {
           const { parts, text } = await round();

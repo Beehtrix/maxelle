@@ -21,6 +21,8 @@ const DOCUMENTS: &str = "/v1/account/documents";
 const DOCUMENTS_KEEP: &str = "/v1/account/documents-keep";
 /// One pass moves whole documents, which takes longer than any other request.
 const DOCUMENTS_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+// The runtime gives up on a silent model much sooner.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(11 * 60);
 /// The apps and this host share one switch for signing in with a code from an email.
 const CLOUD: &str = include_str!("../../../../packages/sync/cloud.ts");
 const FILES: &str = "/v1/files";
@@ -1010,6 +1012,8 @@ async fn send(
         .bearer_auth(&token);
     if documents {
         request = request.timeout(DOCUMENTS_TIMEOUT);
+    } else if path == "/v1/assist" || path == "/v1/models/reply" {
+        request = request.timeout(REPLY_TIMEOUT);
     }
     if let Some(bytes) = bytes {
         request = request

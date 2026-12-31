@@ -20,6 +20,7 @@ export function AddMenu({
   onFiles,
   onMention,
   onName,
+  onDocument,
   onTeam,
   onClose,
   origin,
@@ -34,6 +35,8 @@ export function AddMenu({
   onMention: (name: string) => void;
   /** Starts "#", which lists chats and groups. */
   onName: () => void;
+  /** Only where a computer is there to read documents. */
+  onDocument?: () => void;
   /** Starts a message that asks for the work of several agents. */
   onTeam: () => void;
   onClose: () => void;
@@ -89,6 +92,16 @@ export function AddMenu({
               close();
             }}
           />
+          {onDocument ? (
+            <MenuRow
+              icon="documents"
+              title="Name a document"
+              onPress={() => {
+                onDocument();
+                close();
+              }}
+            />
+          ) : null}
           <MenuRow
             icon="team"
             title="Work as a team"

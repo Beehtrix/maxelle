@@ -182,6 +182,11 @@ export class Accounts {
     this.set(provider, signedOut());
     await this.refresh();
   }
+  /** Asked anew: the sign-in of the program on this computer can change at any time. */
+  async onClaudePlan(): Promise<boolean> {
+    const status = (await this.bridge?.statuses())?.['claude-sdk'];
+    return status?.program === 'used' && status.label.startsWith('Claude plan');
+  }
   async use(provider: AccountProvider): Promise<void> {
     await this.bridge?.use?.(provider);
     this.models.delete(provider);

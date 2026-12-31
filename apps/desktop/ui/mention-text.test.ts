@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chatQuery, matchingAgents, mentionQuery } from '@maxelle/core';
+import { chatQuery, documentQuery, matchingAgents, mentionQuery } from '@maxelle/core';
 import { highlightChats, highlightMentions } from './mention-text.js';
 
 test('only known agents are highlighted, never inside addresses or tags', () => {
@@ -41,4 +41,11 @@ test('chips replace only the named titles outside tags and escapes', () => {
     highlightChats('see #Ann&#39;s and <a href="#39">x</a> it&#39;s', chips),
     'see <b>A</b> and <a href="#39">x</a> it&#39;s',
   );
+});
+
+test('"!" lists documents at the start of a word, and ends a sentence elsewhere', () => {
+  assert.deepEqual(documentQuery('!', 1), { start: 0, query: '' });
+  assert.deepEqual(documentQuery('sum up !Offer for', 17), { start: 7, query: 'Offer for' });
+  for (const value of ['Hello!', 'Hello! And', 'wow !!', '!. next'])
+    assert.equal(documentQuery(value, value.length), null, value);
 });

@@ -42,6 +42,7 @@ import {
   type RoomGroup,
   type Workspace,
   listedRooms,
+  meetingOfRoom,
   ofDocument,
   namesOf,
 } from '@maxelle/core';
@@ -674,7 +675,11 @@ export function roomView(s: Workspace, room: Room, ui: UIState) {
       model: modelLine(s, speaker.id),
       who: speakerControl(agents, speaker),
       members: room.agentIds,
-      tray: folderBadge(folder) + (ui.tray?.(room.id) ?? ''),
+      tray:
+        folderBadge(folder) +
+        (ui.autoChats?.has(room.id) ? autoBadge : '') +
+        (ui.tray?.(room.id) ?? ''),
+      ...(ui.native && !meetingOfRoom(s, room.id) ? { auto: !!ui.autoChats?.has(room.id) } : {}),
       folders: ui.native && !ofDocument(s, room.id),
       mic: ui.native ? micButton('chat:' + room.id) : '',
       busy,
@@ -683,6 +688,19 @@ export function roomView(s: Workspace, room: Room, ui: UIState) {
     '</section>'
   );
 }
+
+const autoBadge = `<div class="folder-badge">${icon('check')}<span>Auto-approve</span>${controlButton(
+  {
+    variant: 'icon',
+    icon: icon('close'),
+    attrs: {
+      'data-action': 'auto-approve',
+      'data-id': '',
+      'aria-label': 'Turn off auto-approve in this chat',
+      title: 'Turn off auto-approve',
+    },
+  },
+)}</div>`;
 
 export function inviteDialog(s: Workspace, room: Room) {
   const person = (a: Agent) =>

@@ -1,4 +1,11 @@
-import { chatQuery, matchingAgents, mentionQuery, slashQuery, type Agent } from '@maxelle/core';
+import {
+  chatQuery,
+  documentQuery,
+  matchingAgents,
+  mentionQuery,
+  slashQuery,
+  type Agent,
+} from '@maxelle/core';
 import { escapeText as e } from '@maxelle/design-system';
 import { agentFace } from './view-helpers.js';
 
@@ -30,13 +37,13 @@ function agentChoice(agent: Agent, members: readonly string[]): Choice {
 interface Sources {
   agents(): readonly Agent[];
   /** Other chats and groups that "#" can name. */
-  chats(field: HTMLTextAreaElement, query: string): Choice[];
+  chats(field: HTMLTextAreaElement, query: string, only?: 'document'): Choice[];
   commands(query: string): Choice[];
   run(command: string, form: HTMLFormElement): void;
   announce(text: string): void;
 }
 
-/** The "@", "#" and "/" lists over a composer. One is open at a time. */
+/** The "@", "#", "!" and "/" lists over a composer. One is open at a time. */
 export function createMentions({ agents, chats, commands, run, announce }: Sources) {
   let open: { field: HTMLTextAreaElement; start: number; found: Choice[]; index: number } | null =
     null;
@@ -74,7 +81,8 @@ export function createMentions({ agents, chats, commands, run, announce }: Sourc
       .join('');
     list.hidden = false;
     const active = list.id + '-' + open.index;
-    open.field.setAttribute('aria-activedescendant', active);
+    if (open.index < 0) open.field.removeAttribute('aria-activedescendant');
+    else open.field.setAttribute('aria-activedescendant', active);
     list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -82,6 +90,11 @@ export function createMentions({ agents, chats, commands, run, announce }: Sourc
     if (field.selectionStart !== field.selectionEnd) return null;
     const chat = chatQuery(field.value, field.selectionStart);
     if (chat) return { start: chat.start, found: chats(field, chat.query) };
+    const paper = documentQuery(field.value, field.selectionStart);
+    if (paper) {
+      const found = chats(field, paper.query, 'document');
+      return { start: paper.start, found, ...(paper.query ? {} : { bare: true }) };
+    }
     // The instruction of an automation names chats only.
     if (field.name === 'instruction') return null;
     const command = slashQuery(field.value, field.selectionStart);
@@ -102,7 +115,9 @@ export function createMentions({ agents, chats, commands, run, announce }: Sourc
     open = {
       field,
       ...next,
-      index: fresh ? 0 : Math.min(open!.index, next.found.length - 1),
+      // Enter after a lone "!" sends the message.
+      index:
+        'bare' in next ? -1 : fresh ? 0 : Math.max(0, Math.min(open!.index, next.found.length - 1)),
     };
     draw();
     if (fresh)
@@ -135,8 +150,12 @@ export function createMentions({ agents, chats, commands, run, announce }: Sourc
       if (!open || event.target !== open.field || event.isComposing) return false;
       const count = open.found.length;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        open.index = (open.index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
+        const from = open.index < 0 && event.key === 'ArrowUp' ? count : open.index;
+        open.index = (from + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
         draw();
+      } else if (open.index < 0 && (event.key === 'Enter' || event.key === 'Tab')) {
+        close();
+        return false;
       } else if (
         (event.key === 'Enter' && !event.shiftKey) ||
         (event.key === 'Tab' && !event.shiftKey)

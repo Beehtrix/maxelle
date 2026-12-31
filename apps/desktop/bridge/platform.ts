@@ -739,6 +739,8 @@ export interface ControlAsk {
   id: string;
   kind: 'approve' | 'hand-over';
   text: string;
+  /** Buys, sends and deletes nothing. */
+  minor?: true;
 }
 export interface ControlStatus {
   id: string;
@@ -769,6 +771,7 @@ function decodeControl(value: unknown): ControlStatus {
             id: ask.id,
             text: ask.text,
             kind: ask.kind === 'hand-over' ? ('hand-over' as const) : ('approve' as const),
+            ...(ask.minor === true && ask.kind !== 'hand-over' ? { minor: true as const } : {}),
           },
         }
       : {}),

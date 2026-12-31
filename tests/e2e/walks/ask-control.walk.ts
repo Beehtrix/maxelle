@@ -21,8 +21,12 @@ walk('what a phone with control asks for starts on the computer by itself', asyn
     cloud.state.gateway = {
       key: 'e2e',
       request: async (_url, init) => {
-        onPhone.push(String(init!.body));
-        const content = '```maxelle-computer\n{"continue":true}\n```';
+        const body = String(init!.body);
+        const routing = body.includes('You route requests');
+        if (!routing) onPhone.push(body);
+        const content = routing
+          ? '{"work":"light"}'
+          : '```maxelle-computer\n{"continue":true}\n```';
         const last = {
           choices: [{ delta: { content }, finish_reason: 'stop' }],
           usage: { prompt_tokens: 50, completion_tokens: 5, gateway_cost: 0.5 },

@@ -30,7 +30,8 @@ test('nothing goes to the plan before Allow, and the reply starts after it', asy
   expect(room().messages[0]!.ask).toBeUndefined();
   await press('Allow');
   expect(card()).toBeNull();
-  expect(sent()).toHaveBeenCalledTimes(1);
+  // Which model suits it, then the reply.
+  expect(sent()).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Hello.')).toBeTruthy();
   expect(JSON.parse(stored.get('prefs')!).aiAllowed).toBe(true);
 });
@@ -71,7 +72,7 @@ test('the switch in Settings takes the yes back, and nothing more is sent', asyn
   await fireEvent.changeText(screen.getByLabelText('Message'), 'And now?');
   await press('Send');
   expect(card()).toBeTruthy();
-  expect(sent()).toHaveBeenCalledTimes(1);
+  expect(sent()).toHaveBeenCalledTimes(2);
 });
 
 test('someone who used the app before is asked too', async () => {

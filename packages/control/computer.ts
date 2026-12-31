@@ -176,8 +176,12 @@ export class Computer {
     ].join('\n');
   }
 
-  async #permit(context: ControlContext, question: string): Promise<void> {
-    const allowed = await context.ask({ kind: 'approve', text: question });
+  async #permit(context: ControlContext, question: string, minor = false): Promise<void> {
+    const allowed = await context.ask({
+      kind: 'approve',
+      text: question,
+      ...(minor ? { minor } : {}),
+    });
     if (!allowed)
       throw new ToolError('The person said no to this step. Do not try it another way.');
     await this.resume();
@@ -205,7 +209,7 @@ export class Computer {
           if (typeof x !== 'number' || typeof y !== 'number')
             throw new ToolError('Give ref, or x and y from the last screenshot.');
           if (!this.#pointed.has(this.#app))
-            await this.#permit(context, `Click by position in ${this.#app || 'this app'}?`);
+            await this.#permit(context, `Click by position in ${this.#app || 'this app'}?`, true);
           this.#pointed.add(this.#app);
           context.step(`Clicking in ${this.#app}`);
           await this.#call('point', { x, y, double: action.double === true });

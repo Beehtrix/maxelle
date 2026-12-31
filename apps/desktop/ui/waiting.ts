@@ -1,3 +1,5 @@
+import { elapsed } from './dictation.js';
+
 /** The line shown while an agent writes. It changes every few seconds, so a long wait stays alive. */
 const phrases = [
   'Finding the answer',
@@ -13,6 +15,8 @@ const phrases = [
   'Still on it',
 ];
 const stepMs = 3200;
+/** From here on the words alone look as if nothing happened. */
+const timeAfterMs = 15_000;
 
 /** The opening depends on when the wait began. The last two come only at the end and stay. */
 export function waitingPhrase(started: number, now: number): string {
@@ -57,6 +61,8 @@ export class WaitingLine {
     const line = root.querySelector<HTMLElement>('[data-waiting]');
     const started = this.#started.get(line?.dataset.waiting ?? '');
     if (!line || started === undefined) return false;
+    const waited = Date.now() - started;
+    if (waited >= timeAfterMs) line.dataset.time = elapsed(waited);
     const phrase = waitingPhrase(started, Date.now());
     if (line.dataset.phrase !== phrase) {
       line.dataset.phrase = phrase;

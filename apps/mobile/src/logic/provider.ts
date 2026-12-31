@@ -1,4 +1,11 @@
-import { maxelleSays, type ChatPart, type ChatRequest } from '../../../../packages/sync/models.js';
+import {
+  maxelleSays,
+  routeOf,
+  routeRequest,
+  type ChatPart,
+  type ChatRequest,
+  type Strength,
+} from '../../../../packages/sync/models.js';
 
 /** The models of the Maxelle plan, the only ones a phone answers with. */
 export const planQuota = { id: 'maxelle', label: 'Plan quota', model: 'auto' } as const;
@@ -120,4 +127,28 @@ export async function planReply(
   if (!done) throw new Error('The reply was cut off. Try again.');
   if (!text.trim()) throw new Error(maxelleSays.failed);
   return text;
+}
+
+/** Which model of the plan suits this conversation now. A check that fails stops nothing. */
+export async function planStrength(
+  messages: readonly Turn[],
+  send: (body: ChatRequest, signal?: AbortSignal) => Promise<Response>,
+  signal: AbortSignal,
+): Promise<Strength> {
+  const { system, text } = routeRequest(
+    messages.map(({ role, content }) => ({
+      role,
+      text:
+        typeof content === 'string'
+          ? content
+          : content.map((part) => (part.type === 'text' ? part.text : `(${part.type})`)).join('\n'),
+    })),
+  );
+  try {
+    const request = { model: 'fast', system, messages: [{ role: 'user' as const, content: text }] };
+    return routeOf(await planReply(request, send, { signal }));
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return 'fast';
+  }
 }

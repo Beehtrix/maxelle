@@ -52,7 +52,8 @@ test('the phone takes over with its own key after a failure', async () => {
   expect(screen.getByText('Sign in to Claude again.')).toBeTruthy();
   await press('Answer on this phone');
   expect(ask()).toBeUndefined();
-  expect(phone.fetch).toHaveBeenCalledTimes(1);
+  // Which model suits it, then the reply.
+  expect(phone.fetch).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Done.')).toBeTruthy();
 });
 

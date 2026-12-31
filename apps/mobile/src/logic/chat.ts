@@ -4,6 +4,7 @@ import {
   addMessage,
   automationInstructionFor,
   chatContext,
+  controlNote,
   chatLimits,
   chatsToRead,
   offeredServices,
@@ -107,7 +108,7 @@ export function replyContext(
       message.role === 'assistant'
         ? workspace.agents.find((person) => person.id === message.agentId)?.name
         : '';
-    const content = (author ? author + ': ' : '') + message.text;
+    const content = (author ? author + ': ' : '') + message.text + controlNote(message.control);
     const attached: Part[] = (message.role === 'user' ? (message.files ?? []) : []).map(
       (file) =>
         files.get(file.id) ?? { type: 'text', text: `[The file ${file.name} was not included]` },
@@ -183,7 +184,7 @@ export function say(
   return { workspace: next, roomId: id, answering: mentions.length ? mentions : [usual] };
 }
 
-const marks = ['```maxelle-', '~~~~maxelle-'];
+const marks = ['```maxelle-', '~~~~maxelle-', '~~~maxelle-'];
 /** Blocks for the app come at the end of a reply. Not even their first characters may show. */
 export function visibleDraft(text: string): string {
   const found = [...marks, computerMark, nearbyMark, permitMark]

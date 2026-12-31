@@ -288,6 +288,9 @@ function mentions(text: string, source: Pick<ConnectorSource, 'name' | 'provider
   return words.some((word) => text.includes(word));
 }
 
+/** Shorter than the wait of the desktop host for the whole request. */
+export const longestReply = 600_000;
+
 export function createAssist(
   model: Model,
   { planMs, totalMs }: AssistLimits = { planMs: 60_000, totalMs: 100_000 },
@@ -311,7 +314,8 @@ export function createAssist(
     const search = input.search === true;
     const limit = (ms: number) =>
       AbortSignal.any([AbortSignal.timeout(ms), ...(stop ? [stop] : [])]);
-    const total = limit(search ? Math.max(totalMs, 180_000) : totalMs);
+    // The model itself is given up when it goes quiet. A long reply that grows is not cut.
+    const total = limit(stop ? Math.max(totalMs, longestReply) : totalMs);
     const searches: string[] = [];
     const onSearch = (query: string) => void searches.push(query);
     /** Shows that the web was used, and makes what came of it wait for a click. */

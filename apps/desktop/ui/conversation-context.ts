@@ -5,8 +5,11 @@ import {
   calendarMessage,
   newId,
   connectInstruction,
+  afterControl,
   controlInstruction,
+  controlNote,
   controlTargets,
+  goOnInstruction,
   fileInstruction,
   folderInstruction,
   checklistInstruction,
@@ -69,7 +72,11 @@ function recentMessages(
       message.role === 'assistant'
         ? workspace.agents.find((person) => person.id === message.agentId)?.name
         : '';
-    const content = (author ? author + ': ' : '') + message.text + actNote(message.act);
+    const content =
+      (author ? author + ': ' : '') +
+      message.text +
+      actNote(message.act) +
+      controlNote(message.control);
     if (history.length && content.length > budget) break;
     const excerpt = content.slice(-budget);
     const files = (message.files ?? [])
@@ -320,6 +327,8 @@ export function conversationContext(
     });
   if (room.messages.at(-1)?.permit?.state === 'on' && !task && !meeting && !team?.next)
     history.push({ role: 'user', content: permitGiven });
+  const then = task || meeting || excerpts || team?.next ? '' : afterControl(room);
+  if (then) history.push({ role: 'user', content: goOnInstruction(then) });
   if (excerpts) history.push({ role: 'user', content: excerpts });
   if (team?.next) history.push({ role: 'user', content: team.next });
   if (task) history.push({ role: 'user', content: 'Carry this out now: ' + task });

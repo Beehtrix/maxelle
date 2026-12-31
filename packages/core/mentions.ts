@@ -50,6 +50,15 @@ export function chatQuery(value: string, caret: number) {
   return found ? { start: found.index, query: found[1]! } : null;
 }
 
+/**
+ * The "!..." being typed right before the caret, which lists documents. A mark after a space is
+ * also how some languages end a sentence, so the caller must not choose anything for a bare one.
+ */
+export function documentQuery(value: string, caret: number) {
+  const found = /(?:^|\s)!(|[^!?.\s][^!\n]{0,59})$/u.exec(value.slice(0, caret));
+  return found ? { start: caret - found[1]!.length - 1, query: found[1]! } : null;
+}
+
 /** The "/word" being typed right before the caret, if any. Paths and dates are left alone. */
 export function slashQuery(value: string, caret: number) {
   const found = /(?:^|\s)\/([\p{L}\p{N}_-]{0,60})$/u.exec(value.slice(0, caret));

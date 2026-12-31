@@ -16,6 +16,7 @@ import {
   teamTurnInstruction,
   teamTurnMessage,
   TeamWork,
+  tidyBlocks,
   type AskedPermit,
   type MessageNearby,
   type TeamPart,
@@ -24,8 +25,8 @@ import {
 import { loadParts, type FileStore } from './attachments.js';
 import { keepReply, replyContext, visibleDraft, needsComputer } from './chat.js';
 import type { NearbyPlace, NearbySearch } from './nearby.js';
-import { planQuota, planReply, type Turn } from './provider.js';
-import type { ChatRequest } from '../../../../packages/sync/models.js';
+import { planQuota, planReply, planStrength, type Turn } from './provider.js';
+import { strengthOf, type ChatRequest } from '../../../../packages/sync/models.js';
 import type { PhoneStore } from './store.js';
 
 export interface Replying {
@@ -324,11 +325,21 @@ export class Replier {
     );
     const onText = (text: string) =>
       this.writing(roomId, { key: writer, agentId, draft: visibleDraft(text) });
-    const ask = (messages: Turn[]) => {
+    // The phone has no way to hand work over halfway, so it is decided before the first word.
+    let strength = model;
+    const ask = async (messages: Turn[]) => {
       // Asked again before each request: the yes can be taken back at any time.
       if (!this.options.allowed()) throw new Error(noConsent);
-      return planReply({ model, ...context, messages }, plan, { signal, onText });
+      const reply = await planReply({ model: strength, ...context, messages }, plan, {
+        signal,
+        onText,
+      });
+      return tidyBlocks(reply);
     };
+    if (strengthOf(model) === 'auto') {
+      if (!this.options.allowed()) throw new Error(noConsent);
+      strength = await planStrength(context.messages, plan, signal);
+    }
     let { messages } = context;
     let reply = await ask(messages);
     let looked: MessageNearby | undefined;

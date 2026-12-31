@@ -9,6 +9,8 @@ export interface ToolOutput {
 export interface ControlAsk {
   kind: 'approve' | 'hand-over';
   text: string;
+  /** Nothing is bought, sent or deleted by it, so the person may have allowed it for a whole chat. */
+  minor?: true;
 }
 export interface ControlContext {
   signal: AbortSignal;

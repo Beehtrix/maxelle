@@ -50,6 +50,8 @@ export interface UIState {
   writing: Map<string, readonly Writer[]>;
   /** Draft ids of replies of other assistants that are still coming. */
   stoppable: Map<string, AbortController>;
+  /** Chats that go on without a click for each step. */
+  autoChats?: ReadonlySet<string>;
   queued?: (roomId: string) => readonly Queued[];
   errors: Map<string, string>;
   permits?: PermitState;

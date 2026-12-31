@@ -143,7 +143,7 @@ import { applyMindRequest } from './mind-requests.js';
 import { createMentions, type Choice } from './mentions.js';
 import { createMentionField } from './mention-field.js';
 import { replierFor } from './views/chat-cards.js';
-import { ControlRunner } from './control.js';
+import { ControlRunner, showBanner } from './control.js';
 import { WebPane } from './web-pane.js';
 import { CloudPane } from './cloud-pane.js';
 import {
@@ -426,16 +426,25 @@ function controlAsked(roomId: string, ask?: { id: string; kind: string; text: st
     )
     .catch(failed);
 }
-const control: ControlRunner = new ControlRunner((roomId) => {
-  if (control.browsing()) webPane?.follow();
-  if (control.remote()) cloudPane?.follow();
-  if (ui.roomId === roomId && ui.page === 'room') render(true);
-  else {
-    webPane?.rendered();
-    cloudPane?.rendered();
-  }
-}, controlAsked);
+/** Chats the person let work without a click for each step. Forgotten when Maxelle closes. */
+const autoChats = new Set<string>();
+ui.autoChats = autoChats;
+const control: ControlRunner = new ControlRunner(
+  (roomId) => {
+    if (control.browsing()) webPane?.follow();
+    if (control.remote()) cloudPane?.follow();
+    if (ui.roomId === roomId && ui.page === 'room') render(true);
+    else {
+      webPane?.rendered();
+      cloudPane?.rendered();
+    }
+  },
+  controlAsked,
+  (roomId) => autoChats.has(roomId),
+);
 ui.control = control;
+// One left over from a window that was reloaded in the middle of a task.
+if (native) void showBanner(null);
 const webPane = native
   ? new WebPane({
       live: () => control.browsing(),
@@ -751,7 +760,11 @@ const badges = createMentionField((field) => {
   const names = /^(?:text|instruction)$/.test(field.name) && picks.get(box);
   return names && !core.meetingOfRoom(store.current, box) ? names.map(({ title }) => title) : [];
 });
-function chatSuggestions(field: HTMLTextAreaElement, query: string): Choice[] {
+function chatSuggestions(
+  field: HTMLTextAreaElement,
+  query: string,
+  only?: core.ChatMention['kind'],
+): Choice[] {
   const form = field.form?.id;
   const box = pickBox(field);
   const here = form === 'chat-compose' ? ui.roomId : '';
@@ -768,7 +781,7 @@ function chatSuggestions(field: HTMLTextAreaElement, query: string): Choice[] {
     .sort((a, b) => b.at.localeCompare(a.at));
   return chatSections.flatMap(([kind, section, art]) =>
     found
-      .filter((choice) => choice.kind === kind)
+      .filter((choice) => choice.kind === kind && (!only || kind === only))
       .slice(0, 15)
       .map(({ id, title, size, at }) => ({
         section,
@@ -2728,6 +2741,10 @@ async function teamRunAction(action: string) {
   await commit((s) => core.askTeamStop(s, roomId));
   notice('The team stops after a sync.', undefined, 'info');
 }
+/** The message of the person that came from a phone last, by conversation. A team goes on from it. */
+const phoneTurns = new Map<string, string>();
+const lastWords = (room: core.Room) =>
+  room.messages.findLast(({ role }) => role === 'user')?.id ?? '';
 async function requestReply(
   roomId: string,
   agentId: string,
@@ -2769,9 +2786,19 @@ async function requestReply(
   refresh();
   /** The reply that asked for visits, when they stay on this computer. */
   let localAsk = '';
+  let replied = '';
   let editing: AgentSession | undefined;
   try {
     const { provider, model, effort } = core.modelFor(store.current, agentId);
+    // Anthropic was told that work from a phone does not run on a Claude plan.
+    if (
+      provider === 'claude-sdk' &&
+      (from === 'phone' || phoneTurns.get(roomId) === lastWords(room))
+    )
+      if (await accounts.onClaudePlan())
+        throw new Error(
+          'Your Claude plan answers only at the computer. Choose another model for this agent to ask from the phone.',
+        );
     const outside = otherAssistant(provider);
     if (outside) {
       if (unattended) throw new Error(`Automations cannot use ${outside.name}.`);
@@ -3027,6 +3054,7 @@ async function requestReply(
         ? core.takeCitations(store.current, reading.chats, past.shown, reply.text)
         : undefined;
     if (sourced) reply = { ...reply, text: sourced.text };
+    reply = { ...reply, text: core.tidyBlocks(reply.text) };
     const steps = [...before.flatMap((earlier) => earlier.steps), ...reply.steps].slice(0, 12);
     const work = core.workOf([{ kind: 'thought', text: reply.thought }], reply.thoughtSeconds);
     editing?.follow(reply.text);
@@ -3073,9 +3101,7 @@ async function requestReply(
     const { items, invalid } = planned;
     const teamed = core.extractTeam(listed.text);
     // The history names who wrote what, and some models copy that.
-    const text = teamed.text.startsWith(agent.name + ':')
-      ? teamed.text.slice(agent.name.length + 1).trim()
-      : teamed.text;
+    const text = core.withoutName(teamed.text, agent.name);
     if (listed.changes.length && !folder && !allowed && !meeting)
       await keepList(roomId, core.applyChecklist(roomList(roomId), listed.changes));
     const id = core.newId();
@@ -3162,7 +3188,9 @@ async function requestReply(
         from === 'team' ||
         !!editing ||
         !!meeting ||
-        carried;
+        carried ||
+        // What a task brought is from elsewhere too.
+        core.afterControl(room) !== '';
       if (noted.meeting && from === 'here' && !meeting)
         next = core.setMeetingOffer(next, roomId, id, {
           state: 'offered',
@@ -3220,6 +3248,7 @@ async function requestReply(
       // A model on this computer gets them for the request the person just made.
       if (core.modelStaysHere(store.current, agentId)) localAsk = id;
     }
+    if ((from === 'here' || from === 'phone') && !allowed && !meeting && !folder) replied = id;
     // The agent wrote the whole document again, so the window shows the new one.
     const open = documentPane?.id ?? '';
     if (
@@ -3257,13 +3286,53 @@ async function requestReply(
     refresh();
     // Between two messages of a team nothing else starts here.
     if (teams.going(roomId)) return;
+    // Retry and the buttons of a message come here on their own, so a new team starts from here.
+    if (
+      !unattended &&
+      !ui.errors.has(roomId) &&
+      !stoppedRooms.has(roomId) &&
+      core.teamOf(store.current, roomId)?.state === 'working'
+    )
+      return void teams.run(roomId).catch(fail);
     if (from === 'here' && !ui.errors.has(roomId)) ringIfAway(roomId);
+    if (replied && !stoppedRooms.has(roomId) && !ui.errors.has(roomId))
+      await afterReply(roomId, agentId, replied, from === 'here').catch(fail);
     if (localAsk && !stoppedRooms.has(roomId))
       await visitAction('visits-share', localAsk).catch(fail);
     // After a Stop the waiting messages stay, unless one of them was asked for now.
     const goOn = !stoppedRooms.has(roomId) || sendingNow.delete(roomId);
     if (goOn && !ui.errors.has(roomId)) setTimeout(() => sendQueued(roomId).catch(fail));
   }
+}
+/** A task the reply spoke of and forgot is asked for, and a chat that may go on does. */
+async function afterReply(roomId: string, agentId: string, messageId: string, here = true) {
+  const roomNow = () => store.current.rooms.find((entry) => entry.id === roomId);
+  const targets = controlTargets();
+  if (targets.length && roomNow() && core.maybeForgotten(roomNow()!, messageId)) {
+    const { provider, model } = core.modelFor(store.current, agentId);
+    if (!otherAssistant(provider)) {
+      const answer = await plainReply({
+        provider,
+        model,
+        messages: core.forgottenRequest(roomNow()!, targets),
+      }).catch(() => '');
+      const task = core.forgottenTask(answer, targets);
+      // The person may have written something in the meantime.
+      if (task && roomNow()?.messages.at(-1)?.id === messageId && !ui.busy.has(roomId)) {
+        await commit((s) => core.askControl(s, roomId, messageId, task));
+        if (ui.roomId === roomId && ui.page === 'room') render();
+      }
+    }
+  }
+  const last = roomNow()?.messages.at(-1);
+  if (!here || !autoChats.has(roomId) || last?.id !== messageId || ui.busy.has(roomId)) return;
+  if (last.plan?.state === 'proposed')
+    await commit((s) => core.acceptPlan(s, roomId, messageId, new Date()));
+  const step = core.approvedAhead(last);
+  if (step === 'control' && permits.of(last.control!.target) === 'on')
+    return runControl(roomId, agentId, last.control!, messageId);
+  if (step && step !== 'control') await actAction('act-' + step, messageId, roomId);
+  if (ui.roomId === roomId && ui.page === 'room') render();
 }
 /**
  * The reply after the question about visits. Nothing in it is acted on or learned, and no tool,
@@ -3511,6 +3580,7 @@ async function runControl(
   const refresh = () => {
     if (ui.roomId === roomId && ui.page === 'room') render();
   };
+  let goesOn = false;
   lastRequests.set(roomId, { agentId, recallId: '', control: { target, task } });
   ui.busy.set(roomId, agentId);
   ui.errors.delete(roomId);
@@ -3552,7 +3622,7 @@ async function runControl(
       );
       throw new Error(text);
     }
-    const written = await makeFiles(roomId, text);
+    const written = await makeFiles(roomId, core.withoutName(core.tidyBlocks(text), agent.name));
     await commit((s) =>
       core.addMessage(s, roomId, {
         role: 'assistant',
@@ -3563,8 +3633,14 @@ async function runControl(
       }),
     );
     // An automation rings once, when all of it is done.
-    if (state === 'done' && !automating(roomId)) ringIfAway(roomId);
-    if (state === 'done' && (document.hidden || ui.roomId !== roomId || ui.page !== 'room'))
+    const now = store.current.rooms.find((entry) => entry.id === roomId);
+    goesOn = state === 'done' && !!now && core.afterControl(now) !== '';
+    if (state === 'done' && !goesOn && !automating(roomId)) ringIfAway(roomId);
+    if (
+      state === 'done' &&
+      !goesOn &&
+      (document.hidden || ui.roomId !== roomId || ui.page !== 'room')
+    )
       notice('The task is finished.', roomId);
   } catch (err) {
     ui.errors.set(roomId, messageText(err));
@@ -3572,6 +3648,7 @@ async function runControl(
     ui.busy.delete(roomId);
     refresh();
   }
+  if (goesOn) await requestReply(roomId, agentId);
 }
 async function permitAction(action: string, id: string) {
   const { roomId } = ui;
@@ -4058,6 +4135,7 @@ async function answerAsks() {
   )) {
     const working = store.current.rooms.find((room) => room.id === roomId);
     if (core.teamOpen(working)) {
+      phoneTurns.set(roomId, messageId);
       await store.update(
         (now) => core.endAsk(now, messageId),
         () => {},
@@ -4067,6 +4145,7 @@ async function answerAsks() {
     }
     if (answering.has(messageId) || ui.busy.has(roomId)) continue;
     answering.add(messageId);
+    phoneTurns.set(roomId, messageId);
     answeredAt = Date.now();
     // Not left to the timer, which can miss a quick answer.
     void lockScreen.look().catch(fail);
@@ -4996,6 +5075,34 @@ async function handleAction(
         notice('Write something first.', undefined, 'info');
         form?.querySelector('textarea')?.focus();
       }
+      break;
+    }
+    case 'auto-approve': {
+      const on = !autoChats.delete(ui.roomId);
+      if (on) autoChats.add(ui.roomId);
+      render();
+      notice(
+        on
+          ? 'Agents in this chat go on without asking. They still ask before they send, buy, publish or delete.'
+          : 'Agents in this chat ask before each task again.',
+        undefined,
+        'info',
+      );
+      if (on && !ui.busy.has(ui.roomId)) {
+        const last = currentRoom()?.messages.at(-1);
+        if (last?.role === 'assistant') await afterReply(ui.roomId, last.agentId, last.id);
+      }
+      break;
+    }
+    case 'composer-document': {
+      const field = button.closest('form')?.querySelector('textarea');
+      await Promise.resolve();
+      if (!field) break;
+      field.focus();
+      const at = field.selectionEnd;
+      const gap = at && !/\s$/.test(field.value.slice(0, at)) ? ' ' : '';
+      field.setRangeText(gap + '!', at, at, 'end');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
       break;
     }
     case 'composer-integration':

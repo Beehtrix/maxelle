@@ -91,6 +91,27 @@ walk(
   },
 );
 
+walk('a team that starts with Retry goes to work without another message', async (open) => {
+  const app = await open({ workspace: ready() });
+  const { page, model } = app;
+  let tries = 0;
+  model.on(({ last, stream }) => {
+    if (!stream) return undefined;
+    if (last.startsWith('Plan the opening'))
+      // Nothing in the first reply, so it ends with an error.
+      return {
+        chunks: tries++ ? ['Mira starts.' + block('ask: Mira | Work out the costs')] : [''],
+      };
+    if (last.includes('Work out the costs')) return { chunks: ['The rent is 1800.'] };
+    if (last.includes('your turn as the lead')) return { chunks: ['Result: we can open.'] };
+    return undefined;
+  });
+  await say(page, 'Plan the opening');
+  await page.getByRole('button', { name: /^(Retry|Try again)$/ }).click();
+  await page.getByText('Result: we can open.').waitFor();
+  assert.equal(app.workspace().rooms[0]!.team!.state, 'done');
+});
+
 walk('agents work at the same time and ask each other, and one Stop ends it all', async (open) => {
   const app = await open({ workspace: ready() });
   const { page, model } = app;

@@ -6,7 +6,7 @@ import { ghostCards } from './views/file-card.js';
 
 const pollMs = 120;
 const frameMs = 32;
-const marks = ['```maxelle-', '~~~~maxelle-', providerMark];
+const marks = ['```maxelle-', '~~~~maxelle-', '~~~maxelle-', providerMark];
 
 /** Blocks for the app come at the end of a reply. Not even their first characters may show. */
 export function visibleDraft(written: string): string {

@@ -173,6 +173,12 @@
 .turn-line {
   font-size: 14px;
 }
+.turn-line[data-time]::after {
+  margin-left: 8px;
+  color: #9a9a9a;
+  font-variant-numeric: tabular-nums;
+  content: attr(data-time);
+}
 .turn-line > span {
   white-space: nowrap;
 }

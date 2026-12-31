@@ -36,10 +36,13 @@ test('a reply streams, with its reasoning apart', async () => {
   );
   const seen: string[] = [];
   const thought: string[] = [];
-  const reply = await models.reply(usual, {
-    onText: (text) => seen.push(text),
-    onThought: (text) => thought.push(text),
-  });
+  const reply = await models.reply(
+    { ...usual, model: 'fast' },
+    {
+      onText: (text) => seen.push(text),
+      onThought: (text) => thought.push(text),
+    },
+  );
   assert.equal(reply.text, 'Hello.');
   assert.deepEqual(seen, ['Hel', 'Hello.']);
   assert.deepEqual(thought, ['Think.']);
@@ -70,7 +73,7 @@ test('tools are called, and their results and marks go back', async () => {
       return { text: 'a door', image: 'xyz' };
     },
   };
-  assert.equal((await models.reply(usual, { tools })).text, 'Seen.');
+  assert.equal((await models.reply({ ...usual, model: 'fast' }, { tools })).text, 'Seen.');
   assert.deepEqual(called, [['look', { at: 1 }]]);
   assert.equal(sent[1]!.tools![0]!.name, 'look');
   assert.deepEqual(sent[1]!.thread.slice(-2), [
@@ -105,23 +108,44 @@ test('the fast model may hand the work over once, and leaves nothing of its own 
   assert.deepEqual(sent[1]!.thread, sent[0]!.thread);
 });
 
-test('three failed steps in a row bring the strong model, a chosen one stays', async () => {
-  for (const [model, last] of [
-    ['auto', 'strong'],
-    ['fast', 'fast'],
+test('two failed steps in a row bring the strong model, a chosen one stays', async () => {
+  for (const [model, before, last] of [
+    ['auto', [says1('{"work":"light"}')], 'strong'],
+    ['fast', [], 'fast'],
   ] as const) {
     const look = () => calls('look');
-    const { registry: models, sent } = registry(look(), look(), look(), says1('Done.'));
+    const { registry: models, sent } = registry(...before, look(), look(), says1('Done.'));
     const tools = access(async () => ({ text: 'no', failed: true }));
     await models.reply({ ...usual, model }, { tools });
     assert.deepEqual(
-      sent.map((body) => body.model),
-      ['fast', 'fast', 'fast', last],
+      sent.slice(before.length).map((body) => body.model),
+      ['fast', 'fast', last],
     );
   }
   const { registry: models, sent } = registry(says1('Done.'));
   await models.reply({ ...usual, model: 'strong' });
   assert.deepEqual([sent[0]!.model, sent[0]!.tools], ['strong', undefined]);
+});
+
+test('Automatic asks how hard the work is, and a failed check stops nothing', async () => {
+  for (const [answer, model] of [
+    [says1('{"work":"hard"}'), 'strong'],
+    [says1('{"work":"light"}'), 'fast'],
+    [says1('Well'), 'strong'],
+    [Response.json({ error: says.busy }, { status: 503 }), 'fast'],
+  ] as const) {
+    const { registry: models, sent } = registry(answer, says1('Done.'));
+    const seen: string[] = [];
+    const reply = await models.reply(usual, { onText: (text) => seen.push(text) });
+    assert.equal(reply.text, 'Done.');
+    assert.deepEqual(seen, ['Done.'], 'The check is never shown.');
+    assert.deepEqual(
+      sent.map((body) => body.model),
+      ['fast', model],
+    );
+    assert.equal(sent[0]!.thread.length, 1);
+    assert.doesNotMatch(JSON.stringify(sent[0]), /Be kind/);
+  }
 });
 
 test('only the service’s own words reach the person', async () => {

@@ -21,6 +21,8 @@ export interface ComposerConfig {
   mic?: string;
   /** A folder can be picked for this conversation. */
   folders?: boolean;
+  /** Whether this chat works without a click for each step. Left out where there is no chat yet. */
+  auto?: boolean;
   /** Instead of the usual entries of the add menu. */
   items?: MenuConfig['items'];
 }
@@ -44,6 +46,7 @@ export function composer(config: ComposerConfig): string {
     attrs: { id: id + '-add', 'aria-label': 'Add to message', title: 'Add' },
     items: config.items ?? [
       { label: 'Attach files', icon: icon('attach'), action: 'composer-attach', id },
+      { label: 'Name a document', icon: icon('documents'), action: 'composer-document', id },
       ...(config.folders
         ? [{ label: 'Work in a folder', icon: icon('folder'), action: 'folder-pick', id: '' }]
         : []),
@@ -62,6 +65,17 @@ export function composer(config: ComposerConfig): string {
         id,
       },
       { label: 'Use this computer', icon: icon('computer'), action: 'composer-computer', id },
+      ...(config.auto === undefined
+        ? []
+        : [
+            {
+              label: config.auto ? 'Ask before each task' : 'Auto-approve in this chat',
+              description: config.auto ? '' : 'Still asks before it sends, buys or deletes',
+              icon: icon('check'),
+              action: 'auto-approve',
+              id,
+            },
+          ]),
       { label: 'Use the cloud computer', icon: icon('cloud'), action: 'composer-cloud', id },
       {
         label: 'Use an integration',

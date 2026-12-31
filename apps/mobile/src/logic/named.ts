@@ -2,6 +2,7 @@ import {
   chatChoices,
   chatQuery,
   cloudService,
+  documentQuery,
   matchingAgents,
   matchingChats,
   mentionQuery,
@@ -148,7 +149,19 @@ const serviceOffers = (services: ReturnType<typeof offeredServices>, wanted: str
     : []),
 ];
 
-/** The list for the "@", "#" or "/" being typed before the caret, and where that begins. */
+const named = (chats: readonly ChatChoice[], query: string): Offer[] =>
+  matchingChats(chats, query)
+    .slice(0, 15)
+    .map((choice) => ({
+      key: choice.kind + choice.id,
+      icon: chatIcon[choice.kind],
+      title: '#' + choice.title,
+      note: chatNote(choice),
+      insert: `#${choice.title} `,
+      chat: choice,
+    }));
+
+/** The list for the "@", "#", "!" or "/" being typed before the caret, and where that begins. */
 export function offers(
   text: string,
   caret: number,
@@ -168,16 +181,16 @@ export function offers(
   if (chat && !from.picked.some(({ title }) => chat.query.startsWith(title + ' ')))
     return {
       start: chat.start,
-      found: matchingChats(from.chats, chat.query)
-        .slice(0, 15)
-        .map((choice) => ({
-          key: choice.kind + choice.id,
-          icon: chatIcon[choice.kind],
-          title: '#' + choice.title,
-          note: chatNote(choice),
-          insert: `#${choice.title} `,
-          chat: choice,
-        })),
+      found: named(from.chats, chat.query),
+    };
+  const paper = documentQuery(text, caret);
+  if (paper)
+    return {
+      start: paper.start,
+      found: named(
+        from.chats.filter(({ kind }) => kind === 'document'),
+        paper.query,
+      ),
     };
   const slash = slashQuery(text, caret);
   if (slash) {

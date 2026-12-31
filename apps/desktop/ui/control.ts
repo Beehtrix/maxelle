@@ -18,15 +18,27 @@ export interface LiveControl {
   status: ControlStatus;
 }
 
+/**
+ * The status window takes one change after another. Sent side by side, a late "show" could win
+ * over the last "hide" and leave the window there with nothing running.
+ */
+let banner: Promise<unknown> = Promise.resolve();
+export const showBanner = (state: Record<string, unknown> | null): Promise<unknown> =>
+  (banner = banner.then(() => controlBanner(state)).catch(() => {}));
+
 /** Runs one task at a time and keeps its latest state for the screen. */
 export class ControlRunner {
   #live = new Map<string, LiveControl>();
   #changed: (roomId: string) => void;
   #asked: (roomId: string, ask?: ControlStatus['ask']) => void;
+  /** The person approves small steps of this chat ahead. */
+  #ahead: (roomId: string) => boolean;
   constructor(
     changed: (roomId: string) => void,
     asked: (roomId: string, ask?: ControlStatus['ask']) => void = () => {},
+    ahead: (roomId: string) => boolean = () => false,
   ) {
+    this.#ahead = ahead;
     this.#changed = changed;
     this.#asked = asked;
   }
@@ -55,6 +67,11 @@ export class ControlRunner {
     let asking: string | undefined;
     try {
       while (status.state === 'running' || status.state === 'waiting') {
+        if (status.ask?.minor && this.#ahead(roomId)) {
+          await controlAnswer(id, status.ask.id, true);
+          status = await controlStatus(id);
+          continue;
+        }
         if (status.ask?.id !== asking) {
           asking = status.ask?.id;
           this.#asked(roomId, status.ask);
@@ -62,18 +79,18 @@ export class ControlRunner {
         if (veiled !== !!status.clear) {
           veiled = !!status.clear;
           shown = '';
-          await Promise.allSettled([focusVeil(veiled), ...(veiled ? [controlBanner(null)] : [])]);
+          await Promise.allSettled([focusVeil(veiled), ...(veiled ? [showBanner(null)] : [])]);
         }
         const next = JSON.stringify([status.state, status.work.at(-1), status.ask?.id]);
         if (next !== shown && !veiled) {
           shown = next;
           this.#live.set(roomId, { target, status });
           this.#changed(roomId);
-          void controlBanner({
+          void showBanner({
             target,
             step: status.steps.at(-1) ?? 'Thinking',
             ...(status.ask ? { ask: status.ask.text, kind: status.ask.kind } : {}),
-          }).catch(() => {});
+          });
         }
         await pause(pollMs);
         status = await controlStatus(id);
@@ -83,7 +100,7 @@ export class ControlRunner {
       if (asking) this.#asked(roomId);
       this.#live.delete(roomId);
       if (veiled) void focusVeil(false).catch(() => {});
-      void controlBanner(null).catch(() => {});
+      void showBanner(null);
     }
   }
 
